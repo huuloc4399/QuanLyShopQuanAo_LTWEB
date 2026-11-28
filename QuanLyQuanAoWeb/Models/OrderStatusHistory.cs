@@ -11,11 +11,11 @@ namespace QuanLyQuanAoWeb.Models
 
         public int OrderId { get; set; }
 
-        [StringLength(30)]
+        [StringLength(50)]
         public string? FromStatus { get; set; }
 
         [Required]
-        [StringLength(30)]
+        [StringLength(50)]
         public string ToStatus { get; set; } = string.Empty;
 
         public int? ChangedByUserId { get; set; }

@@ -82,7 +82,7 @@
         <div class="card border-0 shadow-sm rounded-3">
             <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
                 <h6 class="fw-bold mb-0 text-dark"><i class="bi bi-clock-history me-2 text-primary"></i>Đơn Hàng Gần Đây</h6>
-                <span class="badge bg-light text-dark border">Người 3 phụ trách</span>
+                <a asp-controller="OrderManage" asp-action="Index" class="btn btn-sm btn-outline-primary">Xem tất cả</a>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
@@ -102,7 +102,11 @@
                                 @foreach (var order in Model.RecentOrders)
                                 {
                                     <tr>
-                                        <td class="ps-3 fw-bold text-primary">#@order.OrderId</td>
+                                        <td class="ps-3 fw-bold">
+                                            <a asp-controller="OrderManage" asp-action="Details" asp-route-id="@order.OrderId" class="text-primary text-decoration-none">
+                                                @order.OrderCode
+                                            </a>
+                                        </td>
                                         <td>
                                             <div class="fw-semibold">@order.ReceiverName</div>
                                             <small class="text-muted">@order.ReceiverPhone</small>
@@ -144,7 +148,7 @@
         <div class="card border-0 shadow-sm rounded-3">
             <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
                 <h6 class="fw-bold mb-0 text-dark"><i class="bi bi-exclamation-triangle-fill text-danger me-2"></i>Cảnh Báo Tồn Kho Sắp Hết</h6>
-                <span class="badge bg-light text-dark border">Người 4 phụ trách</span>
+                <a asp-controller="Inventory" asp-action="Index" class="btn btn-sm btn-outline-danger">Quản lý kho</a>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
@@ -171,7 +175,9 @@
                                             <span class="badge bg-dark">@variant.Color?.ColorName</span>
                                         </td>
                                         <td class="text-center">
-                                            <span class="badge bg-danger fs-6">@variant.StockQuantity</span>
+                                            <a asp-controller="Inventory" asp-action="EditStock" asp-route-id="@variant.ProductId" class="badge bg-danger fs-6 text-decoration-none" title="Cập nhật kho">
+                                                @variant.StockQuantity
+                                            </a>
                                         </td>
                                     </tr>
                                 }

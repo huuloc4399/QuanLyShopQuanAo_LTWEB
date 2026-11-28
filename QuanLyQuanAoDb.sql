@@ -289,7 +289,7 @@ CREATE TABLE OrderDetails (
     ProductCodeSnapshot VARCHAR(50) NULL,
     ProductNameSnapshot NVARCHAR(200) NULL,
     SKUSnapshot VARCHAR(50) NULL,
-    SizeNameSnapshot VARCHAR(20) NULL,
+    SizeNameSnapshot NVARCHAR(50) NULL,
     ColorNameSnapshot NVARCHAR(50) NULL,
     CONSTRAINT FK_OrderDetails_Orders FOREIGN KEY (OrderId) REFERENCES Orders(OrderId) ON DELETE CASCADE,
     CONSTRAINT FK_OrderDetails_Variants FOREIGN KEY (VariantId) REFERENCES ProductVariants(VariantId),
@@ -303,8 +303,8 @@ GO
 CREATE TABLE OrderStatusHistory (
     OrderStatusHistoryId BIGINT IDENTITY(1,1) PRIMARY KEY,
     OrderId INT NOT NULL,
-    FromStatus VARCHAR(30) NULL,
-    ToStatus VARCHAR(30) NOT NULL,
+    FromStatus NVARCHAR(50) NULL,
+    ToStatus NVARCHAR(50) NOT NULL,
     ChangedByUserId INT NULL,
     ChangedAt DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
     Note NVARCHAR(500) NULL,
@@ -376,7 +376,7 @@ GO
 CREATE TABLE Payments (
     PaymentId BIGINT IDENTITY(1,1) PRIMARY KEY,
     OrderId INT NOT NULL,
-    PaymentMethod VARCHAR(30) NOT NULL DEFAULT 'COD',     -- COD, BANK_TRANSFER, VNPAY, MOMO
+    PaymentMethod NVARCHAR(50) NOT NULL DEFAULT N'COD',     -- COD, BANK_TRANSFER, VNPAY, MOMO
     Amount DECIMAL(18,2) NOT NULL DEFAULT 0 CHECK (Amount >= 0),
     Status VARCHAR(20) NOT NULL DEFAULT 'PENDING',        -- PENDING, PAID, FAILED, CANCELLED, REFUNDED, PARTIALLY_REFUNDED
     GatewayTransactionId VARCHAR(100) NULL,

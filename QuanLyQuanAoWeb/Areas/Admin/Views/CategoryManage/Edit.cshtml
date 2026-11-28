@@ -1,0 +1,56 @@
+﻿@model QuanLyQuanAoWeb.Models.Category
+
+@{
+    ViewData["Title"] = "Chỉnh sửa danh mục";
+}
+
+<div class="mb-4">
+    <h3 class="fw-bold"><i class="bi bi-pencil-square text-warning me-2"></i>Chỉnh sửa danh mục</h3>
+</div>
+
+<div class="card border-0 shadow-sm rounded-3">
+    <div class="card-body p-4">
+        <form asp-action="Edit" method="post">
+            <input type="hidden" asp-for="CategoryId" />
+            <input type="hidden" asp-for="ImageUrl" />
+            <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label asp-for="CategoryName" class="form-label fw-semibold">Tên danh mục <span class="text-danger">*</span></label>
+                    <input asp-for="CategoryName" class="form-control" required />
+                    <span asp-validation-for="CategoryName" class="text-danger small"></span>
+                </div>
+
+                <div class="col-md-6">
+                    <label asp-for="Slug" class="form-label fw-semibold">Đường dẫn (Slug)</label>
+                    <input asp-for="Slug" class="form-control" />
+                    <span asp-validation-for="Slug" class="text-danger small"></span>
+                </div>
+
+                <div class="col-md-6">
+                    <label asp-for="DisplayOrder" class="form-label fw-semibold">Thứ tự hiển thị</label>
+                    <input asp-for="DisplayOrder" type="number" class="form-control" />
+                </div>
+
+                <div class="col-md-6 d-flex align-items-end">
+                    <div class="form-check mb-2">
+                        <input class="form-check-input" asp-for="IsActive" />
+                        <label class="form-check-label fw-semibold" asp-for="IsActive">Kích hoạt hiển thị</label>
+                    </div>
+                </div>
+
+                <div class="col-12">
+                    <label asp-for="Description" class="form-label fw-semibold">Mô tả</label>
+                    <textarea asp-for="Description" class="form-control" rows="3"></textarea>
+                    <span asp-validation-for="Description" class="text-danger small"></span>
+                </div>
+            </div>
+
+            <div class="mt-4 d-flex gap-2">
+                <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i> Cập nhật</button>
+                <a asp-action="Index" class="btn btn-secondary"><i class="bi bi-arrow-left me-1"></i> Quay lại</a>
+            </div>
+        </form>
+    </div>
+</div>

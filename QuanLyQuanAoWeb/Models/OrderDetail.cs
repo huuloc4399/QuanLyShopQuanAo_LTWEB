@@ -31,7 +31,7 @@ namespace QuanLyQuanAoWeb.Models
         [StringLength(50)]
         public string? SKUSnapshot { get; set; }
 
-        [StringLength(20)]
+        [StringLength(50)]
         public string? SizeNameSnapshot { get; set; }
 
         [StringLength(50)]

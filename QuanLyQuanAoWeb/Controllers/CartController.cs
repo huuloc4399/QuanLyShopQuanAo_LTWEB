@@ -128,22 +128,28 @@ namespace QuanLyQuanAoWeb.Controllers
                 .Include(v => v.Product)
                 .FirstOrDefaultAsync(v => v.VariantId == variantId);
 
-            if (variant == null)
+            if (variant == null || !variant.IsActive || variant.Product == null || !variant.Product.IsActive)
             {
-                TempData["ErrorMessage"] = "Biến thể sản phẩm không tồn tại!";
+                TempData["ErrorMessage"] = "Biến thể sản phẩm không tồn tại hoặc đã ngừng kinh doanh!";
                 return RedirectToAction("Index", "Home");
             }
 
-            if (variant.StockQuantity < quantity)
-            {
-                TempData["ErrorMessage"] = $"Số lượng trong kho chỉ còn {variant.StockQuantity} sản phẩm!";
-                return RedirectToAction("Details", "Home", new { id = variant.ProductId });
-            }
+            var activeReserved = await _context.InventoryReservations
+                .Where(ir => ir.VariantId == variantId && ir.Status == "ACTIVE")
+                .SumAsync(ir => (int?)ir.Quantity) ?? 0;
+            int available = Math.Max(0, variant.StockQuantity - activeReserved);
 
             var cart = await GetOrCreateCartAsync();
 
             var cartItem = await _context.CartItems
                 .FirstOrDefaultAsync(ci => ci.CartId == cart.CartId && ci.VariantId == variantId);
+
+            int targetQty = (cartItem?.Quantity ?? 0) + quantity;
+            if (available < targetQty)
+            {
+                TempData["ErrorMessage"] = $"Số lượng khả dụng trong kho chỉ còn {available} sản phẩm!";
+                return RedirectToAction("Details", "Home", new { id = variant.ProductId });
+            }
 
             if (cartItem == null)
             {
@@ -158,7 +164,7 @@ namespace QuanLyQuanAoWeb.Controllers
             }
             else
             {
-                cartItem.Quantity += quantity;
+                cartItem.Quantity = targetQty;
             }
 
             cart.UpdatedAt = DateTime.Now;
@@ -170,11 +176,13 @@ namespace QuanLyQuanAoWeb.Controllers
 
         // POST: /Cart/UpdateQuantity
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> UpdateQuantity(int cartItemId, int quantity)
         {
+            var cart = await GetOrCreateCartAsync();
             var cartItem = await _context.CartItems
                 .Include(ci => ci.Variant)
-                .FirstOrDefaultAsync(ci => ci.CartItemId == cartItemId);
+                .FirstOrDefaultAsync(ci => ci.CartItemId == cartItemId && ci.CartId == cart.CartId);
 
             if (cartItem != null)
             {
@@ -184,13 +192,21 @@ namespace QuanLyQuanAoWeb.Controllers
                 }
                 else
                 {
-                    if (cartItem.Variant != null && cartItem.Variant.StockQuantity < quantity)
+                    if (cartItem.Variant != null)
                     {
-                        TempData["ErrorMessage"] = $"Kho chỉ còn {cartItem.Variant.StockQuantity} sản phẩm!";
-                        return RedirectToAction(nameof(Index));
+                        var activeReserved = await _context.InventoryReservations
+                            .Where(ir => ir.VariantId == cartItem.VariantId && ir.Status == "ACTIVE")
+                            .SumAsync(ir => (int?)ir.Quantity) ?? 0;
+                        int available = Math.Max(0, cartItem.Variant.StockQuantity - activeReserved);
+                        if (available < quantity)
+                        {
+                            TempData["ErrorMessage"] = $"Kho chỉ còn {available} sản phẩm khả dụng!";
+                            return RedirectToAction(nameof(Index));
+                        }
                     }
                     cartItem.Quantity = quantity;
                 }
+                cart.UpdatedAt = DateTime.Now;
                 await _context.SaveChangesAsync();
             }
 
@@ -199,12 +215,16 @@ namespace QuanLyQuanAoWeb.Controllers
 
         // POST: /Cart/RemoveItem
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> RemoveItem(int cartItemId)
         {
-            var cartItem = await _context.CartItems.FindAsync(cartItemId);
+            var cart = await GetOrCreateCartAsync();
+            var cartItem = await _context.CartItems
+                .FirstOrDefaultAsync(ci => ci.CartItemId == cartItemId && ci.CartId == cart.CartId);
             if (cartItem != null)
             {
                 _context.CartItems.Remove(cartItem);
+                cart.UpdatedAt = DateTime.Now;
                 await _context.SaveChangesAsync();
                 TempData["SuccessMessage"] = "Đã xóa sản phẩm khỏi giỏ hàng!";
             }

@@ -1,0 +1,137 @@
+﻿@model QuanLyQuanAoWeb.Models.Product
+
+@{
+    ViewData["Title"] = "Chi tiết sản phẩm";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h3 class="fw-bold mb-0"><i class="bi bi-eye text-info me-2"></i>Chi tiết sản phẩm &amp; Biến thể</h3>
+    <div class="d-flex gap-2">
+        <a asp-action="Edit" asp-route-id="@Model.ProductId" class="btn btn-warning"><i class="bi bi-pencil-square me-1"></i> Chỉnh sửa SP</a>
+        <a asp-action="Index" class="btn btn-secondary"><i class="bi bi-arrow-left me-1"></i> Quay lại danh sách</a>
+    </div>
+</div>
+
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        <i class="bi bi-check-circle-fill me-2"></i>@TempData["Success"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+}
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        <i class="bi bi-exclamation-triangle-fill me-2"></i>@TempData["Error"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+}
+
+<div class="card border-0 shadow-sm rounded-3 mb-4">
+    <div class="card-body p-4">
+        <div class="row g-4">
+            <div class="col-md-4 text-center">
+                <img src="@(string.IsNullOrEmpty(Model.MainImage) ? "https://images.unsplash.com/photo-1521572267360-ee0c2909d518?w=500" : Model.MainImage)"
+                     alt="@Model.ProductName" class="img-fluid rounded shadow-sm" style="max-height: 280px; object-fit: cover;" />
+            </div>
+            <div class="col-md-8">
+                <h4 class="fw-bold text-dark">@Model.ProductName</h4>
+                <hr />
+                <p><strong>Mã sản phẩm:</strong> <code>@(Model.ProductCode ?? "N/A")</code></p>
+                <p><strong>Danh mục:</strong> <span class="badge bg-primary">@(Model.Category?.CategoryName ?? "Chưa phân loại")</span></p>
+                <p><strong>Giá bán:</strong> <span class="text-danger fw-bold fs-5">@Model.Price.ToString("N0") đ</span>
+                    @if (Model.DiscountPercent > 0)
+                    {
+                        <span class="badge bg-danger ms-2">-@Model.DiscountPercent% (Còn @Model.FinalPrice.ToString("N0") đ)</span>
+                    }
+                </p>
+                <p><strong>Trạng thái:</strong>
+                    <span class="badge @(Model.IsActive ? "bg-success" : "bg-secondary")">@(Model.IsActive ? "Đang kinh doanh" : "Đã ẩn")</span>
+                </p>
+                <p><strong>Mô tả:</strong> @Model.Description</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm rounded-3">
+            <div class="card-header bg-white fw-bold py-3">
+                <i class="bi bi-grid-3x3-gap text-primary me-2"></i>Danh sách biến thể (Size / Màu / Tồn kho)
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="ps-3">SKU</th>
+                                <th>Size</th>
+                                <th>Màu sắc</th>
+                                <th class="text-center">Tồn kho</th>
+                                <th class="text-end pe-3">Thao tác</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (Model.Variants.Any())
+                            {
+                                @foreach (var v in Model.Variants)
+                                {
+                                    <tr>
+                                        <td class="ps-3"><code>@v.SKU</code></td>
+                                        <td><span class="badge bg-dark">@v.Size?.SizeName</span></td>
+                                        <td>@v.Color?.ColorName</td>
+                                        <td class="text-center fw-bold @(v.StockQuantity <= 5 ? "text-danger" : "text-success")">@v.StockQuantity</td>
+                                        <td class="text-end pe-3">
+                                            <a asp-controller="Inventory" asp-action="EditStock" asp-route-id="@Model.ProductId" class="btn btn-outline-warning btn-sm">
+                                                Sửa tồn kho
+                                            </a>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                            else
+                            {
+                                <tr>
+                                    <td colspan="5" class="text-center py-3 text-muted">Sản phẩm chưa có biến thể nào.</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm rounded-3">
+            <div class="card-header bg-white fw-bold py-3">
+                <i class="bi bi-plus-square text-success me-2"></i>Thêm biến thể mới
+            </div>
+            <div class="card-body">
+                <form asp-action="AddVariant" method="post">
+                    <input type="hidden" name="productId" value="@Model.ProductId" />
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Kích cỡ (Size)</label>
+                        <select name="sizeId" class="form-select" asp-items="ViewBag.Sizes" required></select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Màu sắc</label>
+                        <select name="colorId" class="form-select" asp-items="ViewBag.Colors" required></select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Mã SKU (tự sinh nếu để trống)</label>
+                        <input type="text" name="sku" class="form-control" placeholder="VD: PL002-XL-BLK" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Số lượng tồn ban đầu</label>
+                        <input type="number" name="stockQuantity" value="10" min="0" class="form-control" required />
+                    </div>
+                    <button type="submit" class="btn btn-success w-100 fw-semibold">
+                        <i class="bi bi-plus-circle me-1"></i> Thêm biến thể
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
