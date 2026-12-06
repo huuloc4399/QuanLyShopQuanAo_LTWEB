@@ -1,0 +1,105 @@
+﻿@model QuanLyQuanAoWeb.Models.Product
+
+@{
+    ViewData["Title"] = "Thêm mới sản phẩm";
+}
+
+<div class="mb-4">
+    <h3 class="fw-bold"><i class="bi bi-plus-circle text-primary me-2"></i>Thêm sản phẩm mới</h3>
+</div>
+
+<div class="card border-0 shadow-sm rounded-3">
+    <div class="card-body p-4">
+        <form asp-action="Create" method="post" enctype="multipart/form-data">
+            <div asp-validation-summary="All" class="text-danger mb-3"></div>
+
+            <div class="row g-3">
+                <div class="col-md-8">
+                    <label asp-for="ProductName" class="form-label fw-semibold">Tên sản phẩm <span class="text-danger">*</span></label>
+                    <input asp-for="ProductName" class="form-control" required />
+                    <span asp-validation-for="ProductName" class="text-danger small"></span>
+                </div>
+
+                <div class="col-md-4">
+                    <label asp-for="ProductCode" class="form-label fw-semibold">Mã sản phẩm</label>
+                    <input asp-for="ProductCode" class="form-control" placeholder="VD: PL-009" />
+                    <span asp-validation-for="ProductCode" class="text-danger small"></span>
+                </div>
+
+                <div class="col-md-4">
+                    <label asp-for="CategoryId" class="form-label fw-semibold">Danh mục</label>
+                    <select asp-for="CategoryId" class="form-select" asp-items="ViewBag.CategoryId"></select>
+                </div>
+
+                <div class="col-md-3">
+                    <label asp-for="OriginalPrice" class="form-label fw-semibold">Giá gốc (VNĐ)</label>
+                    <input asp-for="OriginalPrice" class="form-control" type="number" min="0" step="1000" />
+                    <span asp-validation-for="OriginalPrice" class="text-danger small"></span>
+                </div>
+
+                <div class="col-md-3">
+                    <label asp-for="Price" class="form-label fw-semibold">Giá bán (VNĐ) <span class="text-danger">*</span></label>
+                    <input asp-for="Price" class="form-control" type="number" min="0" step="1000" required />
+                    <span asp-validation-for="Price" class="text-danger small"></span>
+                </div>
+
+                <div class="col-md-2">
+                    <label asp-for="DiscountPercent" class="form-label fw-semibold">Giảm giá (%)</label>
+                    <input asp-for="DiscountPercent" class="form-control" type="number" min="0" max="100" />
+                    <span asp-validation-for="DiscountPercent" class="text-danger small"></span>
+                </div>
+
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold">Hình ảnh chính (.jpg, .png, .webp &le; 5MB)</label>
+                    <input type="file" name="imageFile" class="form-control" accept=".jpg,.jpeg,.png,.webp,.gif" />
+                </div>
+
+                <div class="col-md-6">
+                    <label asp-for="MainImage" class="form-label fw-semibold">Hoặc URL hình ảnh</label>
+                    <input asp-for="MainImage" class="form-control" placeholder="https://..." />
+                </div>
+
+                <div class="col-12">
+                    <label asp-for="Description" class="form-label fw-semibold">Mô tả chi tiết</label>
+                    <textarea asp-for="Description" class="form-control" rows="3"></textarea>
+                </div>
+
+                <div class="col-12">
+                    <div class="p-3 bg-light rounded-3 border">
+                        <h6 class="fw-bold mb-3"><i class="bi bi-palette me-1 text-primary"></i>Biến thể khởi tạo mặc định (để sản phẩm có thể bán ngay)</h6>
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Kích cỡ (Size)</label>
+                                <select name="defaultSizeId" class="form-select" asp-items="ViewBag.DefaultSizeId"></select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Màu sắc</label>
+                                <select name="defaultColorId" class="form-select" asp-items="ViewBag.DefaultColorId"></select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Số lượng tồn ban đầu</label>
+                                <input type="number" name="initialStock" value="20" min="0" class="form-control" />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-6 d-flex gap-4 mt-3">
+                    <div class="form-check">
+                        <input class="form-check-input" asp-for="IsFeatured" />
+                        <label class="form-check-label fw-semibold" asp-for="IsFeatured">Sản phẩm nổi bật</label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" asp-for="IsActive" />
+                        <label class="form-check-label fw-semibold" asp-for="IsActive">Đang kinh doanh</label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-4 d-flex gap-2">
+                <button type="submit" class="btn btn-success"><i class="bi bi-check-lg me-1"></i> Lưu sản phẩm</button>
+                <a asp-action="Index" class="btn btn-secondary"><i class="bi bi-arrow-left me-1"></i> Quay lại danh sách</a>
+            </div>
+        </form>
+    </div>
+</div>

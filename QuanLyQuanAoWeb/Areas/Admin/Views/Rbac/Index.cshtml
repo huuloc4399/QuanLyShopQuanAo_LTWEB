@@ -1,0 +1,59 @@
+@model IEnumerable<QuanLyQuanAoWeb.Models.Role>
+@{
+    ViewData["Title"] = "Quyền hạn & Phân hệ (RBAC)";
+    var permissions = ViewBag.Permissions as List<QuanLyQuanAoWeb.Models.Permission> ?? new();
+}
+
+<div class="mb-4">
+    <h3 class="fw-bold mb-1"><i class="bi bi-shield-check text-primary me-2"></i>Quyền Hạn &amp; Phân Hệ (RBAC)</h3>
+    <p class="text-muted mb-0">Quản lý ma trận phân quyền chi tiết giữa Vai trò (Roles) và Quyền chức năng (Permissions)</p>
+</div>
+
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        <i class="bi bi-check-circle-fill me-2"></i>@TempData["Success"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+}
+
+<div class="row g-4">
+    @foreach (var role in Model)
+    {
+        var assignedIds = role.RolePermissions.Select(rp => rp.PermissionId).ToHashSet();
+        <div class="col-lg-4">
+            <div class="card border-0 shadow-sm rounded-3 h-100">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="fw-bold mb-0">@role.RoleName</h5>
+                        <small class="text-muted">@role.Description</small>
+                    </div>
+                    <span class="badge bg-primary">@role.Users.Count tài khoản</span>
+                </div>
+                <div class="card-body">
+                    <form asp-action="UpdateRolePermissions" method="post">
+                        <input type="hidden" name="roleId" value="@role.RoleId" />
+                        <div class="d-flex flex-column gap-2 mb-3">
+                            @foreach (var p in permissions)
+                            {
+                                bool isChecked = assignedIds.Contains(p.PermissionId);
+                                <div class="form-check p-2 rounded border bg-light">
+                                    <input class="form-check-input ms-0 me-2" type="checkbox" name="selectedPermissionIds"
+                                           value="@p.PermissionId" id="perm_@(role.RoleId)_@(p.PermissionId)" checked="@isChecked" />
+                                    <label class="form-check-label d-block" for="perm_@(role.RoleId)_@(p.PermissionId)">
+                                        <span class="fw-semibold small">@p.PermissionName</span>
+                                        <span class="badge bg-secondary ms-1" style="font-size: 0.68rem;">@p.Module</span>
+                                        <div class="text-muted" style="font-size: 0.72rem;"><code>@p.PermissionCode</code></div>
+                                    </label>
+                                </div>
+                            }
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100 fw-semibold">
+                            <i class="bi bi-save me-1"></i> Lưu quyền @role.RoleName
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    }
+</div>

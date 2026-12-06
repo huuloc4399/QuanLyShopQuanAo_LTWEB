@@ -1,0 +1,70 @@
+@model IEnumerable<QuanLyQuanAoWeb.Models.Coupon>
+@{
+    ViewData["Title"] = "Mã Giảm Giá & Voucher";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h3 class="fw-bold mb-1"><i class="bi bi-ticket-perforated text-primary me-2"></i>Quản lý Mã Giảm Giá &amp; Voucher</h3>
+        <p class="text-muted mb-0">Thiết lập mã khuyến mãi, điều kiện đơn tối thiểu và giới hạn lượt sử dụng</p>
+    </div>
+    <a asp-action="Create" class="btn btn-primary fw-semibold">
+        <i class="bi bi-plus-circle me-1"></i> Tạo Voucher mới
+    </a>
+</div>
+
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        <i class="bi bi-check-circle-fill me-2"></i>@TempData["Success"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+}
+
+<div class="card border-0 shadow-sm rounded-3">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-3">Mã Voucher</th>
+                        <th>Mức giảm</th>
+                        <th>Đơn tối thiểu</th>
+                        <th>Thời hạn</th>
+                        <th class="text-center">Đã dùng / Giới hạn</th>
+                        <th class="text-center">Trạng thái</th>
+                        <th class="text-end pe-3">Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var c in Model)
+                    {
+                        <tr>
+                            <td class="ps-3"><span class="badge bg-danger fs-6">@c.CouponCode</span></td>
+                            <td class="fw-bold text-dark">
+                                @(c.DiscountType == "PERCENT"
+                                    ? $"Giảm {c.DiscountPercent}%" + (c.MaxDiscountAmount.HasValue ? $" (tối đa {c.MaxDiscountAmount.Value:N0} đ)" : "")
+                                    : $"Giảm {c.DiscountAmount?.ToString("N0")} đ")
+                            </td>
+                            <td>@c.MinOrderAmount.ToString("N0") đ</td>
+                            <td class="small">@c.StartDate.ToString("dd/MM/yyyy") - @c.EndDate.ToString("dd/MM/yyyy")</td>
+                            <td class="text-center fw-semibold">@c.UsedCount / @c.UsageLimit</td>
+                            <td class="text-center">
+                                <span class="badge @(c.IsActive ? "bg-success" : "bg-secondary")">@(c.IsActive ? "Đang bật" : "Đã tắt")</span>
+                            </td>
+                            <td class="text-end pe-3 text-nowrap">
+                                <a asp-action="Edit" asp-route-id="@c.CouponId" class="btn btn-warning btn-sm">Sửa</a>
+                                <form asp-action="ToggleActive" method="post" class="d-inline">
+                                    <input type="hidden" name="id" value="@c.CouponId" />
+                                    <button type="submit" class="btn btn-sm @(c.IsActive ? "btn-outline-secondary" : "btn-outline-success")">
+                                        @(c.IsActive ? "Tắt" : "Bật")
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using QuanLyQuanAoWeb.Data;
 using QuanLyQuanAoWeb.Models;
 using QuanLyQuanAoWeb.Models.ViewModels;
+using QuanLyQuanAoWeb.Services.Security;
 using System.Security.Claims;
 
 namespace QuanLyQuanAoWeb.Controllers
@@ -47,9 +48,9 @@ namespace QuanLyQuanAoWeb.Controllers
 
             var user = await _context.Users
                 .Include(u => u.Role)
-                .FirstOrDefaultAsync(u => u.Username == model.Username && u.PasswordHash == model.Password);
+                .FirstOrDefaultAsync(u => u.Username == model.Username);
 
-            if (user == null)
+            if (user == null || !PasswordHelper.VerifyPassword(model.Password, user.PasswordHash))
             {
                 ModelState.AddModelError(string.Empty, "Tên đăng nhập hoặc mật khẩu không chính xác!");
                 return View(model);
@@ -60,6 +61,14 @@ namespace QuanLyQuanAoWeb.Controllers
                 ModelState.AddModelError(string.Empty, "Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên!");
                 return View(model);
             }
+
+            // Tự động nâng cấp mật khẩu plaintext cũ lên chuẩn PBKDF2 khi đăng nhập thành công
+            if (!PasswordHelper.IsHashed(user.PasswordHash))
+            {
+                user.PasswordHash = PasswordHelper.HashPassword(model.Password);
+            }
+            user.LastLoginAt = DateTime.Now;
+            await _context.SaveChangesAsync();
 
             var claims = new List<Claim>
             {
@@ -128,17 +137,25 @@ namespace QuanLyQuanAoWeb.Controllers
 
             var newUser = new User
             {
-                Username = model.Username,
-                PasswordHash = model.Password, // Lưu đơn giản theo đồ án 2 tuần; có thể nâng cấp băm SHA
-                FullName = model.FullName,
-                Email = model.Email,
-                PhoneNumber = model.PhoneNumber,
+                Username = model.Username.Trim(),
+                PasswordHash = PasswordHelper.HashPassword(model.Password),
+                FullName = model.FullName.Trim(),
+                Email = string.IsNullOrWhiteSpace(model.Email) ? null : model.Email.Trim(),
+                PhoneNumber = string.IsNullOrWhiteSpace(model.PhoneNumber) ? null : model.PhoneNumber.Trim(),
                 RoleId = roleId,
                 IsActive = true,
                 CreatedAt = DateTime.Now
             };
 
             _context.Users.Add(newUser);
+            await _context.SaveChangesAsync();
+
+            _context.UserRoles.Add(new UserRole
+            {
+                UserId = newUser.UserId,
+                RoleId = roleId,
+                AssignedAt = DateTime.Now
+            });
             await _context.SaveChangesAsync();
 
             TempData["SuccessMessage"] = "Đăng ký tài khoản thành công! Vui lòng đăng nhập.";

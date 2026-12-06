@@ -12,7 +12,7 @@ namespace QuanLyQuanAoWeb.Models
         public int OrderId { get; set; }
 
         [Required]
-        [StringLength(30)]
+        [StringLength(50)]
         public string PaymentMethod { get; set; } = "COD"; // COD, BANK_TRANSFER, VNPAY, MOMO
 
         [Column(TypeName = "decimal(18,2)")]

@@ -1,0 +1,175 @@
+@model QuanLyQuanAoWeb.Models.Order
+@{
+    ViewData["Title"] = $"Đơn hàng {Model.OrderCode}";
+    bool isCancelledOrCompleted = Model.OrderStatus == "Đã hủy" || Model.OrderStatus == "CANCELLED" || Model.OrderStatus == "Đã giao" || Model.OrderStatus == "COMPLETED";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h3 class="fw-bold mb-1"><i class="bi bi-receipt text-primary me-2"></i>Chi tiết đơn hàng: <span class="text-danger">@Model.OrderCode</span></h3>
+        <p class="text-muted mb-0">Ngày đặt: @Model.OrderDate.ToString("dd/MM/yyyy HH:mm")</p>
+    </div>
+    <a asp-action="Index" class="btn btn-secondary"><i class="bi bi-arrow-left me-1"></i> Quay lại danh sách</a>
+</div>
+
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        <i class="bi bi-check-circle-fill me-2"></i>@TempData["Success"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+}
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        <i class="bi bi-exclamation-triangle-fill me-2"></i>@TempData["Error"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+}
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm rounded-3 h-100">
+            <div class="card-header bg-white fw-bold py-3">
+                <i class="bi bi-person-lines-fill text-primary me-2"></i>Thông tin giao hàng &amp; Thanh toán
+            </div>
+            <div class="card-body">
+                <p class="mb-1"><strong>Người nhận:</strong> @Model.ReceiverName</p>
+                <p class="mb-1"><strong>Số điện thoại:</strong> @Model.ReceiverPhone</p>
+                @if (!string.IsNullOrEmpty(Model.CustomerEmail))
+                {
+                    <p class="mb-1"><strong>Email:</strong> @Model.CustomerEmail</p>
+                }
+                <p class="mb-1"><strong>Địa chỉ:</strong> @Model.ShippingAddress</p>
+                @if (!string.IsNullOrEmpty(Model.OrderNotes))
+                {
+                    <p class="mb-1"><strong>Ghi chú:</strong> <em>@Model.OrderNotes</em></p>
+                }
+                <hr />
+                <div class="d-flex justify-content-between mb-1">
+                    <span>Tạm tính:</span><span>@Model.Subtotal.ToString("N0") đ</span>
+                </div>
+                <div class="d-flex justify-content-between mb-1">
+                    <span>Giảm giá:</span><span class="text-danger">-@Model.DiscountAmount.ToString("N0") đ</span>
+                </div>
+                <div class="d-flex justify-content-between mb-2">
+                    <span class="fw-bold">Tổng thanh toán:</span>
+                    <span class="fw-bold text-danger fs-5">@Model.TotalAmount.ToString("N0") đ</span>
+                </div>
+                <p class="mb-1"><strong>Phương thức:</strong> <span class="badge bg-dark">@Model.PaymentMethod</span></p>
+                <p class="mb-0"><strong>Trạng thái thanh toán:</strong> <span class="badge bg-info text-dark">@Model.PaymentStatus</span></p>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm rounded-3 h-100">
+            <div class="card-header bg-white fw-bold py-3">
+                <i class="bi bi-arrow-repeat text-warning me-2"></i>Xử lý &amp; Cập nhật Trạng thái Đơn
+            </div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <span class="small text-muted d-block">Trạng thái hiện tại:</span>
+                    <span class="badge bg-primary fs-6 mt-1">@Model.OrderStatus</span>
+                </div>
+
+                @if (!isCancelledOrCompleted)
+                {
+                    <form asp-action="UpdateStatus" method="post">
+                        <input type="hidden" name="orderId" value="@Model.OrderId" />
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small">Chuyển sang trạng thái mới</label>
+                            <select name="newStatus" class="form-select" required>
+                                <option value="Đã xác nhận">Đã xác nhận (Duyệt đơn &amp; trừ kho COD)</option>
+                                <option value="Đang giao">Đang giao hàng</option>
+                                <option value="Đã giao">Đã giao hoàn tất (Thu tiền COD)</option>
+                                <option value="Đã hủy">Đã hủy (Hoàn trả tồn kho &amp; voucher)</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small">Ghi chú xử lý</label>
+                            <textarea name="note" class="form-control" rows="2" placeholder="VD: Đã gọi xác nhận với khách, bàn giao ĐVVC..."></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100 fw-semibold">
+                            <i class="bi bi-check2-circle me-1"></i> Cập nhật trạng thái
+                        </button>
+                    </form>
+                }
+                else
+                {
+                    <div class="alert alert-light border mb-0 small text-muted">
+                        Đơn hàng đang ở trạng thái cuối (<strong>@Model.OrderStatus</strong>).
+                        @if (!string.IsNullOrEmpty(Model.CancelReason))
+                        {
+                            <div class="mt-1 text-danger">Lý do hủy: @Model.CancelReason</div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm rounded-3 mb-4">
+    <div class="card-header bg-white fw-bold py-3">
+        <i class="bi bi-box-seam text-primary me-2"></i>Chi tiết sản phẩm (Snapshot) &amp; Giữ tồn kho
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-3">Sản phẩm</th>
+                        <th>SKU</th>
+                        <th>Size / Màu</th>
+                        <th class="text-center">SL</th>
+                        <th class="text-end pe-3">Thành tiền</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var d in Model.OrderDetails)
+                    {
+                        <tr>
+                            <td class="ps-3 fw-semibold">@d.ProductNameSnapshot</td>
+                            <td><code>@d.SKUSnapshot</code></td>
+                            <td>@d.SizeNameSnapshot / @d.ColorNameSnapshot</td>
+                            <td class="text-center fw-bold">@d.Quantity</td>
+                            <td class="text-end pe-3 fw-bold text-danger">@((d.UnitPrice * d.Quantity).ToString("N0")) đ</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm rounded-3">
+    <div class="card-header bg-white fw-bold py-3">
+        <i class="bi bi-clock-history text-info me-2"></i>Nhật ký Trạng thái Đơn hàng (OrderStatusHistory)
+    </div>
+    <div class="card-body p-0">
+        <table class="table table-sm align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th class="ps-3">Thời gian</th>
+                    <th>Từ</th>
+                    <th>Sang</th>
+                    <th>Người xử lý</th>
+                    <th class="pe-3">Ghi chú</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var h in Model.StatusHistories.OrderByDescending(x => x.ChangedAt))
+                {
+                    <tr>
+                        <td class="ps-3 small text-muted">@h.ChangedAt.ToString("dd/MM/yyyy HH:mm")</td>
+                        <td class="small">@(h.FromStatus ?? "-")</td>
+                        <td><span class="badge bg-secondary">@h.ToStatus</span></td>
+                        <td class="small">@(h.ChangedByUser?.FullName ?? "Hệ thống / Khách")</td>
+                        <td class="small pe-3">@h.Note</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
