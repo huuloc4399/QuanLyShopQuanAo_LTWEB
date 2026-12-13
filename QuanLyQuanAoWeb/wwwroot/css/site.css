@@ -326,3 +326,9 @@ footer.figma-footer a:hover {
 footer.figma-footer .footer-bottom {
     border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
+
+/* Ẩn nút con mắt mặc định của trình duyệt Edge để tránh hiển thị trùng 2 icon */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+    display: none;
+}

@@ -53,6 +53,9 @@
                         <div class="input-group">
                             <span class="input-group-text"><i class="bi bi-lock"></i></span>
                             <input asp-for="Password" class="form-control" placeholder="Nhập mật khẩu (ví dụ: 123456)" />
+                            <button type="button" class="btn btn-outline-secondary toggle-password" data-target="Password" aria-label="Hiện hoặc ẩn mật khẩu" title="Hiện mật khẩu">
+                                <i class="bi bi-eye"></i>
+                            </button>
                         </div>
                         <span asp-validation-for="Password" class="text-danger small"></span>
                     </div>
