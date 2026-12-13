@@ -1,3 +1,15 @@
+@inject QuanLyQuanAoWeb.Services.Security.IPermissionService PermissionService
+@{
+    var userPerms = await PermissionService.GetUserPermissionsAsync(User);
+    bool isAdmin = User.IsInRole("Admin");
+    bool canReport = isAdmin || userPerms.Contains("REPORT_VIEW");
+    bool canProductView = isAdmin || userPerms.Contains("PRODUCT_VIEW") || userPerms.Contains("PRODUCT_MANAGE");
+    bool canProductManage = isAdmin || userPerms.Contains("PRODUCT_MANAGE");
+    bool canCategory = isAdmin || userPerms.Contains("CATEGORY_MANAGE");
+    bool canInventory = isAdmin || userPerms.Contains("INVENTORY_MANAGE");
+    bool canOrder = isAdmin || userPerms.Contains("ORDER_MANAGE");
+    bool canUser = isAdmin || userPerms.Contains("USER_MANAGE");
+}
 <!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -85,37 +97,60 @@
 
             <div class="p-2 text-uppercase text-secondary small fw-bold px-3 mt-2" style="font-size: 0.7rem;">Màn hình Figma (Nhóm 4)</div>
             <ul class="nav nav-pills flex-column mb-auto">
-                <li class="nav-item">
-                    <a class="nav-link @(Context.Request.Path.Value == "/Admin" || Context.Request.Path.StartsWithSegments("/Admin/Dashboard") ? "active" : "")" asp-area="Admin" asp-controller="Dashboard" asp-action="Index">
-                        <i class="bi bi-speedometer2"></i> Dashboard Tổng Quan
-                    </a>
-                </li>
-                <li>
-                    <a class="nav-link @(Context.Request.Path.StartsWithSegments("/Admin/ProductManage") ? "active" : "")" asp-area="Admin" asp-controller="ProductManage" asp-action="Index">
-                        <i class="bi bi-box-seam"></i> Quản Lý Sản Phẩm
-                    </a>
-                </li>
-                <li>
-                    <a class="nav-link @(Context.Request.Path.StartsWithSegments("/Admin/CategoryManage") ? "active" : "")" asp-area="Admin" asp-controller="CategoryManage" asp-action="Index">
-                        <i class="bi bi-tags"></i> Danh Mục Quần Áo
-                    </a>
-                </li>
-                <li>
-                    <a class="nav-link @(Context.Request.Path.StartsWithSegments("/Admin/Inventory") ? "active" : "")" asp-area="Admin" asp-controller="Inventory" asp-action="Index">
-                        <i class="bi bi-boxes"></i> Quản Lý Kho &amp; Tồn Kho
-                    </a>
-                </li>
-                <li>
-                    <a class="nav-link @(Context.Request.Path.StartsWithSegments("/Admin/OrderManage") ? "active" : "")" asp-area="Admin" asp-controller="OrderManage" asp-action="Index">
-                        <i class="bi bi-receipt-cutoff"></i> Danh Sách Đơn Hàng
-                    </a>
-                </li>
-                <li>
-                    <a class="nav-link @(Context.Request.Path.StartsWithSegments("/Admin/UserManage") && Context.Request.Query["roleFilter"] == "Customer" ? "active" : "")" asp-area="Admin" asp-controller="UserManage" asp-action="Index" asp-route-roleFilter="Customer">
-                        <i class="bi bi-people"></i> Quản Lý Khách Hàng
-                    </a>
-                </li>
-                @if (User.IsInRole("Admin"))
+                @if (canReport)
+                {
+                    <li class="nav-item">
+                        <a class="nav-link @(Context.Request.Path.Value == "/Admin" || Context.Request.Path.StartsWithSegments("/Admin/Dashboard") ? "active" : "")" asp-area="Admin" asp-controller="Dashboard" asp-action="Index">
+                            <i class="bi bi-speedometer2"></i> Dashboard Tổng Quan
+                        </a>
+                    </li>
+                }
+                @if (canProductView)
+                {
+                    <li>
+                        <a class="nav-link @(Context.Request.Path.StartsWithSegments("/Admin/ProductManage") ? "active" : "")" asp-area="Admin" asp-controller="ProductManage" asp-action="Index">
+                            <i class="bi bi-box-seam"></i> Quản Lý Sản Phẩm
+                        </a>
+                    </li>
+                }
+                @if (canCategory)
+                {
+                    <li>
+                        <a class="nav-link @(Context.Request.Path.StartsWithSegments("/Admin/CategoryManage") ? "active" : "")" asp-area="Admin" asp-controller="CategoryManage" asp-action="Index">
+                            <i class="bi bi-tags"></i> Danh Mục Quần Áo
+                        </a>
+                    </li>
+                }
+                @if (canInventory)
+                {
+                    <li>
+                        <a class="nav-link @(Context.Request.Path.StartsWithSegments("/Admin/Inventory") ? "active" : "")" asp-area="Admin" asp-controller="Inventory" asp-action="Index">
+                            <i class="bi bi-boxes"></i> Quản Lý Kho &amp; Tồn Kho
+                        </a>
+                    </li>
+                }
+                @if (canOrder)
+                {
+                    <li>
+                        <a class="nav-link @(Context.Request.Path.StartsWithSegments("/Admin/OrderManage") ? "active" : "")" asp-area="Admin" asp-controller="OrderManage" asp-action="Index">
+                            <i class="bi bi-receipt-cutoff"></i> Danh Sách Đơn Hàng
+                        </a>
+                    </li>
+                    <li>
+                        <a class="nav-link @(Context.Request.Path.StartsWithSegments("/Admin/ReturnManage") ? "active" : "")" asp-area="Admin" asp-controller="ReturnManage" asp-action="Index">
+                            <i class="bi bi-arrow-left-right"></i> Quản Lý Đổi / Trả Hàng
+                        </a>
+                    </li>
+                }
+                @if (canUser)
+                {
+                    <li>
+                        <a class="nav-link @(Context.Request.Path.StartsWithSegments("/Admin/UserManage") && Context.Request.Query["roleFilter"] == "Customer" ? "active" : "")" asp-area="Admin" asp-controller="UserManage" asp-action="Index" asp-route-roleFilter="Customer">
+                            <i class="bi bi-people"></i> Quản Lý Khách Hàng
+                        </a>
+                    </li>
+                }
+                @if (isAdmin)
                 {
                     <li>
                         <a class="nav-link @(Context.Request.Path.StartsWithSegments("/Admin/Rbac") ? "active" : "")" asp-area="Admin" asp-controller="Rbac" asp-action="Index">
@@ -123,21 +158,30 @@
                         </a>
                     </li>
                 }
-                <li>
-                    <a class="nav-link @(Context.Request.Path.StartsWithSegments("/Admin/UserManage") && Context.Request.Query["roleFilter"] != "Customer" ? "active" : "")" asp-area="Admin" asp-controller="UserManage" asp-action="Index">
-                        <i class="bi bi-person-gear"></i> Tài Khoản &amp; Phân Quyền
-                    </a>
-                </li>
-                <li>
-                    <a class="nav-link @(Context.Request.Path.StartsWithSegments("/Admin/CouponManage") ? "active" : "")" asp-area="Admin" asp-controller="CouponManage" asp-action="Index">
-                        <i class="bi bi-ticket-perforated"></i> Mã Giảm Giá &amp; Voucher
-                    </a>
-                </li>
-                <li>
-                    <a class="nav-link @(Context.Request.Path.StartsWithSegments("/Admin/ReviewManage") ? "active" : "")" asp-area="Admin" asp-controller="ReviewManage" asp-action="Index">
-                        <i class="bi bi-chat-heart"></i> Đánh Giá Sản Phẩm
-                    </a>
-                </li>
+                @if (canUser)
+                {
+                    <li>
+                        <a class="nav-link @(Context.Request.Path.StartsWithSegments("/Admin/UserManage") && Context.Request.Query["roleFilter"] != "Customer" ? "active" : "")" asp-area="Admin" asp-controller="UserManage" asp-action="Index">
+                            <i class="bi bi-person-gear"></i> Tài Khoản &amp; Phân Quyền
+                        </a>
+                    </li>
+                }
+                @if (canOrder)
+                {
+                    <li>
+                        <a class="nav-link @(Context.Request.Path.StartsWithSegments("/Admin/CouponManage") ? "active" : "")" asp-area="Admin" asp-controller="CouponManage" asp-action="Index">
+                            <i class="bi bi-ticket-perforated"></i> Mã Giảm Giá &amp; Voucher
+                        </a>
+                    </li>
+                }
+                @if (canProductManage)
+                {
+                    <li>
+                        <a class="nav-link @(Context.Request.Path.StartsWithSegments("/Admin/ReviewManage") ? "active" : "")" asp-area="Admin" asp-controller="ReviewManage" asp-action="Index">
+                            <i class="bi bi-chat-heart"></i> Đánh Giá Sản Phẩm
+                        </a>
+                    </li>
+                }
             </ul>
 
             <div class="p-3 border-top border-secondary">

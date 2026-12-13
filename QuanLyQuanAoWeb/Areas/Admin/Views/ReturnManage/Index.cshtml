@@ -1,0 +1,130 @@
+@model IEnumerable<QuanLyQuanAoWeb.Models.Return>
+@using QuanLyQuanAoWeb.Controllers
+@{
+    ViewData["Title"] = "Quản lý Đổi / Trả hàng";
+    string? status = ViewBag.Status as string;
+    string? keyword = ViewBag.Keyword as string;
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+    <div>
+        <h3 class="fw-bold mb-1"><i class="bi bi-arrow-left-right text-primary me-2"></i>Quản lý Đổi / Trả Hàng</h3>
+        <p class="text-muted mb-0">Duyệt yêu cầu đổi size/màu, trả hàng hoàn tiền và tự động hoàn tồn kho khi hoàn tất</p>
+    </div>
+</div>
+
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        <i class="bi bi-check-circle-fill me-2"></i>@TempData["Success"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+}
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        <i class="bi bi-exclamation-triangle-fill me-2"></i>@TempData["Error"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+}
+
+<div class="card border-0 shadow-sm rounded-3 mb-3">
+    <div class="card-body">
+        <form method="get" asp-action="Index" class="row g-2 align-items-center">
+            <div class="col-md-5">
+                <input type="text" name="keyword" value="@keyword" class="form-control" placeholder="Tìm theo mã đổi/trả, mã đơn, tên/SĐT khách, lý do..." />
+            </div>
+            <div class="col-md-4">
+                <select name="status" class="form-select" onchange="this.form.submit()">
+                    <option value="">-- Tất cả trạng thái --</option>
+                    <option value="REQUESTED" selected="@(status == "REQUESTED")">Chờ duyệt đổi/trả</option>
+                    <option value="APPROVED" selected="@(status == "APPROVED")">Đã duyệt đổi/trả</option>
+                    <option value="RECEIVED" selected="@(status == "RECEIVED")">Shop đã nhận hàng</option>
+                    <option value="REFUNDING" selected="@(status == "REFUNDING")">Đang hoàn tiền</option>
+                    <option value="COMPLETED" selected="@(status == "COMPLETED")">Hoàn tất đổi/trả</option>
+                    <option value="REJECTED" selected="@(status == "REJECTED")">Từ chối đổi/trả</option>
+                    <option value="CANCELLED" selected="@(status == "CANCELLED")">Khách đã hủy yêu cầu</option>
+                </select>
+            </div>
+            <div class="col-md-3 text-md-end">
+                <button type="submit" class="btn btn-outline-primary"><i class="bi bi-search me-1"></i> Lọc</button>
+                <a asp-action="Index" class="btn btn-outline-secondary">Đặt lại</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm rounded-3">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-3">Mã đổi/trả</th>
+                        <th>Đơn hàng</th>
+                        <th>Khách hàng</th>
+                        <th>Ngày gửi</th>
+                        <th>Lý do</th>
+                        <th>Tiền hoàn dự kiến</th>
+                        <th>Trạng thái</th>
+                        <th class="text-end pe-3">Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model != null && Model.Any())
+                    {
+                        @foreach (var r in Model)
+                        {
+                            string badge = r.Status switch
+                            {
+                                "COMPLETED" => "bg-success",
+                                "APPROVED" or "RECEIVED" or "REFUNDING" => "bg-info text-dark",
+                                "REJECTED" or "CANCELLED" => "bg-secondary",
+                                _ => "bg-warning text-dark"
+                            };
+
+                            <tr>
+                                <td class="ps-3 fw-bold text-primary">@r.ReturnCode</td>
+                                <td>
+                                    @if (r.Order != null)
+                                    {
+                                        <a asp-controller="OrderManage" asp-action="Details" asp-route-id="@r.OrderId" class="fw-semibold text-decoration-none">
+                                            @r.Order.OrderCode
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <span>#@r.OrderId</span>
+                                    }
+                                </td>
+                                <td>
+                                    <div class="fw-semibold">@(r.Order?.ReceiverName ?? r.User?.FullName ?? "-")</div>
+                                    <small class="text-muted">@(r.Order?.ReceiverPhone ?? r.User?.PhoneNumber)</small>
+                                </td>
+                                <td class="small">@r.RequestedAt.ToString("dd/MM/yyyy HH:mm")</td>
+                                <td class="small" style="max-width: 240px;">
+                                    <div class="text-truncate" title="@r.Reason">@r.Reason</div>
+                                </td>
+                                <td class="fw-bold text-danger">
+                                    @(r.RefundAmount > 0 ? $"{r.RefundAmount:N0} đ" : "Đổi hàng")
+                                </td>
+                                <td><span class="badge @badge">@OrderController.TranslateReturnStatus(r.Status)</span></td>
+                                <td class="text-end pe-3">
+                                    <a asp-action="Details" asp-route-id="@r.ReturnId" class="btn btn-outline-primary btn-sm">
+                                        <i class="bi bi-eye me-1"></i>Xử lý
+                                    </a>
+                                </td>
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr>
+                            <td colspan="8" class="text-center py-4 text-muted">Chưa có yêu cầu đổi/trả hàng nào.</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

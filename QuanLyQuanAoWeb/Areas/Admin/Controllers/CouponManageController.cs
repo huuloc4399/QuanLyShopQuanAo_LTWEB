@@ -3,11 +3,13 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using QuanLyQuanAoWeb.Data;
 using QuanLyQuanAoWeb.Models;
+using QuanLyQuanAoWeb.Services.Security;
 
 namespace QuanLyQuanAoWeb.Areas.Admin.Controllers
 {
     [Area("Admin")]
     [Authorize(Roles = "Admin,Staff")]
+    [RequirePermission("ORDER_MANAGE")]
     public class CouponManageController : Controller
     {
         private readonly ApplicationDbContext _context;

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using QuanLyQuanAoWeb.Data;
 using QuanLyQuanAoWeb.Models;
+using QuanLyQuanAoWeb.Services.Security;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -11,6 +12,7 @@ namespace QuanLyQuanAoWeb.Areas.Admin.Controllers
 {
     [Area("Admin")]
     [Authorize(Roles = "Admin,Staff")]
+    [RequirePermission("CATEGORY_MANAGE")]
     public class CategoryManageController : Controller
     {
         private readonly ApplicationDbContext _context;

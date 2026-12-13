@@ -151,9 +151,12 @@
             </div>
 
             <!-- Nút điều hướng -->
-            <div class="text-center d-flex justify-content-center gap-3">
-                <a asp-controller="Home" asp-action="Index" class="btn btn-outline-dark px-4 py-2">
-                    <i class="bi bi-house-door me-2"></i>Về Trang Chủ
+            <div class="text-center d-flex flex-wrap justify-content-center gap-3">
+                <a asp-controller="Order" asp-action="Details" asp-route-id="@Model.OrderId" class="btn btn-primary px-4 py-2">
+                    <i class="bi bi-truck me-2"></i>Theo Dõi Đơn Hàng
+                </a>
+                <a asp-controller="Order" asp-action="Index" class="btn btn-outline-dark px-4 py-2">
+                    <i class="bi bi-bag-check me-2"></i>Đơn Hàng Của Tôi
                 </a>
                 <a asp-controller="Home" asp-action="Products" class="btn btn-danger px-4 py-2">
                     <i class="bi bi-bag-fill me-2"></i>Tiếp Tục Mua Hàng

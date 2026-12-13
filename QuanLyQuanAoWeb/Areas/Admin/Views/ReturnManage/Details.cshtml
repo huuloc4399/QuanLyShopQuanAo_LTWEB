@@ -1,0 +1,161 @@
+@model QuanLyQuanAoWeb.Models.Return
+@using QuanLyQuanAoWeb.Controllers
+@{
+    ViewData["Title"] = $"Yêu cầu đổi/trả {Model.ReturnCode}";
+    bool isFinal = Model.Status == "COMPLETED" || Model.Status == "REJECTED" || Model.Status == "CANCELLED";
+    string badge = Model.Status switch
+    {
+        "COMPLETED" => "bg-success",
+        "APPROVED" or "RECEIVED" or "REFUNDING" => "bg-info text-dark",
+        "REJECTED" or "CANCELLED" => "bg-secondary",
+        _ => "bg-warning text-dark"
+    };
+}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h3 class="fw-bold mb-1"><i class="bi bi-arrow-left-right text-primary me-2"></i>Yêu cầu đổi/trả: <span class="text-danger">@Model.ReturnCode</span></h3>
+        <p class="text-muted mb-0">Ngày gửi: @Model.RequestedAt.ToString("dd/MM/yyyy HH:mm")</p>
+    </div>
+    <a asp-action="Index" class="btn btn-secondary"><i class="bi bi-arrow-left me-1"></i> Quay lại danh sách</a>
+</div>
+
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        <i class="bi bi-check-circle-fill me-2"></i>@TempData["Success"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+}
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        <i class="bi bi-exclamation-triangle-fill me-2"></i>@TempData["Error"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+}
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm rounded-3 h-100">
+            <div class="card-header bg-white fw-bold py-3">
+                <i class="bi bi-info-circle text-primary me-2"></i>Thông tin đơn hàng &amp; Lý do đổi/trả
+            </div>
+            <div class="card-body">
+                @if (Model.Order != null)
+                {
+                    <p class="mb-1">
+                        <strong>Mã đơn hàng:</strong>
+                        <a asp-controller="OrderManage" asp-action="Details" asp-route-id="@Model.OrderId" class="fw-bold text-primary text-decoration-none">
+                            @Model.Order.OrderCode
+                        </a>
+                    </p>
+                    <p class="mb-1"><strong>Người nhận:</strong> @Model.Order.ReceiverName (@Model.Order.ReceiverPhone)</p>
+                    <p class="mb-1"><strong>Địa chỉ giao hàng:</strong> @Model.Order.ShippingAddress</p>
+                    <p class="mb-1"><strong>Tổng giá trị đơn:</strong> <span class="fw-bold">@Model.Order.TotalAmount.ToString("N0") đ</span></p>
+                    <p class="mb-1"><strong>Thanh toán:</strong> <span class="badge bg-dark">@Model.Order.PaymentMethod</span> <span class="badge bg-info text-dark">@Model.Order.PaymentStatus</span></p>
+                }
+                <hr />
+                <p class="mb-2"><strong>Lý do khách hàng gửi:</strong></p>
+                <div class="p-3 bg-light rounded-3 mb-3">@Model.Reason</div>
+                <p class="mb-0">
+                    <strong>Số tiền hoàn dự kiến:</strong>
+                    <span class="fs-5 fw-bold text-danger">@(Model.RefundAmount > 0 ? $"{Model.RefundAmount:N0} đ" : "Đổi hàng (không hoàn tiền)")</span>
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm rounded-3 h-100">
+            <div class="card-header bg-white fw-bold py-3">
+                <i class="bi bi-gear text-warning me-2"></i>Cập nhật Trạng thái Xử lý
+            </div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <span class="small text-muted d-block">Trạng thái hiện tại:</span>
+                    <span class="badge @badge fs-6 mt-1">@OrderController.TranslateReturnStatus(Model.Status)</span>
+                </div>
+
+                @if (!isFinal)
+                {
+                    <form asp-action="UpdateStatus" method="post">
+                        <input type="hidden" name="returnId" value="@Model.ReturnId" />
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small">Chuyển sang trạng thái mới</label>
+                            <select name="newStatus" class="form-select" required>
+                                <option value="APPROVED">Đã duyệt đổi/trả (chờ khách gửi hàng)</option>
+                                <option value="RECEIVED">Shop đã nhận lại hàng</option>
+                                <option value="REFUNDING">Đang xử lý hoàn tiền</option>
+                                <option value="COMPLETED">Hoàn tất đổi/trả (tự hoàn tồn kho nếu trả hàng)</option>
+                                <option value="REJECTED">Từ chối yêu cầu</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small">Ghi chú xử lý</label>
+                            <textarea name="note" class="form-control" rows="2" placeholder="VD: Đã duyệt, hướng dẫn khách gửi hàng về kho HUIT..."></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100 fw-semibold">
+                            <i class="bi bi-check2-circle me-1"></i> Cập nhật trạng thái
+                        </button>
+                    </form>
+                }
+                else
+                {
+                    <div class="alert alert-light border mb-0 small text-muted">
+                        Yêu cầu đổi/trả đang ở trạng thái cuối (<strong>@OrderController.TranslateReturnStatus(Model.Status)</strong>).
+                        @if (Model.CompletedAt.HasValue)
+                        {
+                            <div class="mt-1">Hoàn tất lúc: <strong>@Model.CompletedAt.Value.ToString("dd/MM/yyyy HH:mm")</strong></div>
+                        }
+                        @if (Model.ApprovedByUser != null)
+                        {
+                            <div class="mt-1">Người duyệt: <strong>@Model.ApprovedByUser.FullName</strong></div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm rounded-3">
+    <div class="card-header bg-white fw-bold py-3">
+        <i class="bi bi-box-seam text-primary me-2"></i>Danh sách sản phẩm yêu cầu đổi / trả
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-3">Sản phẩm</th>
+                        <th>SKU</th>
+                        <th>Size / Màu</th>
+                        <th class="text-center">SL đổi/trả</th>
+                        <th>Hình thức</th>
+                        <th class="text-center">Đã hoàn kho</th>
+                        <th class="text-end pe-3">Tiền hoàn</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Model.ReturnItems)
+                    {
+                        <tr>
+                            <td class="ps-3 fw-semibold">@(item.OrderDetail?.ProductNameSnapshot ?? $"Mục #{item.OrderDetailId}")</td>
+                            <td><code>@item.OrderDetail?.SKUSnapshot</code></td>
+                            <td>@item.OrderDetail?.SizeNameSnapshot / @item.OrderDetail?.ColorNameSnapshot</td>
+                            <td class="text-center fw-bold">@item.Quantity</td>
+                            <td>
+                                <span class="badge @(item.Resolution == "EXCHANGE" ? "bg-primary" : "bg-danger")">
+                                    @(item.Resolution == "EXCHANGE" ? "Đổi hàng" : "Trả hàng & Hoàn tiền")
+                                </span>
+                            </td>
+                            <td class="text-center">@item.RestockQuantity</td>
+                            <td class="text-end pe-3 fw-bold text-danger">@item.RefundAmount.ToString("N0") đ</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

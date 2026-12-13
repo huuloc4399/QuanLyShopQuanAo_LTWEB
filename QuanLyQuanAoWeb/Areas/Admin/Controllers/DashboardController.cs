@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using QuanLyQuanAoWeb.Data;
 using QuanLyQuanAoWeb.Models.ViewModels;
+using QuanLyQuanAoWeb.Services.Security;
 
 namespace QuanLyQuanAoWeb.Areas.Admin.Controllers
 {
@@ -11,15 +12,32 @@ namespace QuanLyQuanAoWeb.Areas.Admin.Controllers
     public class DashboardController : Controller
     {
         private readonly ApplicationDbContext _context;
+        private readonly IPermissionService _permissionService;
 
-        public DashboardController(ApplicationDbContext context)
+        public DashboardController(ApplicationDbContext context, IPermissionService permissionService)
         {
             _context = context;
+            _permissionService = permissionService;
         }
 
         // GET: /Admin/Dashboard
         public async Task<IActionResult> Index()
         {
+            if (!await _permissionService.HasPermissionAsync(User, "REPORT_VIEW"))
+            {
+                if (await _permissionService.HasPermissionAsync(User, "ORDER_MANAGE"))
+                    return RedirectToAction("Index", "OrderManage", new { area = "Admin" });
+                if (await _permissionService.HasPermissionAsync(User, "PRODUCT_VIEW", "PRODUCT_MANAGE"))
+                    return RedirectToAction("Index", "ProductManage", new { area = "Admin" });
+                if (await _permissionService.HasPermissionAsync(User, "INVENTORY_MANAGE"))
+                    return RedirectToAction("Index", "Inventory", new { area = "Admin" });
+                if (await _permissionService.HasPermissionAsync(User, "CATEGORY_MANAGE"))
+                    return RedirectToAction("Index", "CategoryManage", new { area = "Admin" });
+                if (await _permissionService.HasPermissionAsync(User, "USER_MANAGE"))
+                    return RedirectToAction("Index", "UserManage", new { area = "Admin" });
+
+                return RedirectToAction("AccessDenied", "Account", new { area = "" });
+            }
             var totalProducts = await _context.Products.CountAsync();
             var totalCategories = await _context.Categories.CountAsync();
             var totalOrders = await _context.Orders.CountAsync();

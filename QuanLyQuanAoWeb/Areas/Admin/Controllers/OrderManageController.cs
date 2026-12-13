@@ -3,12 +3,14 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using QuanLyQuanAoWeb.Data;
 using QuanLyQuanAoWeb.Models;
+using QuanLyQuanAoWeb.Services.Security;
 using System.Security.Claims;
 
 namespace QuanLyQuanAoWeb.Areas.Admin.Controllers
 {
     [Area("Admin")]
     [Authorize(Roles = "Admin,Staff")]
+    [RequirePermission("ORDER_MANAGE")]
     public class OrderManageController : Controller
     {
         private readonly ApplicationDbContext _context;

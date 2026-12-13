@@ -41,6 +41,7 @@ builder.Services.Configure<QuanLyQuanAoWeb.Services.Payment.MoMoSettings>(
 
 builder.Services.AddScoped<QuanLyQuanAoWeb.Services.Payment.IVNPayService, QuanLyQuanAoWeb.Services.Payment.VNPayService>();
 builder.Services.AddScoped<QuanLyQuanAoWeb.Services.Payment.IMoMoService, QuanLyQuanAoWeb.Services.Payment.MoMoService>();
+builder.Services.AddScoped<QuanLyQuanAoWeb.Services.Security.IPermissionService, QuanLyQuanAoWeb.Services.Security.PermissionService>();
 
 var app = builder.Build();
 

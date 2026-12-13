@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using QuanLyQuanAoWeb.Data;
 using QuanLyQuanAoWeb.Models;
+using QuanLyQuanAoWeb.Services.Security;
 using System.Security.Claims;
 
 namespace QuanLyQuanAoWeb.Areas.Admin.Controllers
@@ -25,6 +26,7 @@ namespace QuanLyQuanAoWeb.Areas.Admin.Controllers
         }
 
         // 1. Danh sách sản phẩm (hỗ trợ tìm kiếm, lọc trạng thái)
+        [RequirePermission("PRODUCT_VIEW", "PRODUCT_MANAGE")]
         public async Task<IActionResult> Index(string? keyword, bool showInactive = false)
         {
             var query = _context.Products
@@ -51,6 +53,7 @@ namespace QuanLyQuanAoWeb.Areas.Admin.Controllers
         }
 
         // 2. GET: Thêm mới (Create)
+        [RequirePermission("PRODUCT_MANAGE")]
         public async Task<IActionResult> Create()
         {
             await PopulateDropdownsAsync();
@@ -60,6 +63,7 @@ namespace QuanLyQuanAoWeb.Areas.Admin.Controllers
         // POST: Thêm mới (Create)
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [RequirePermission("PRODUCT_MANAGE")]
         public async Task<IActionResult> Create(Product product, IFormFile? imageFile, int? defaultSizeId, int? defaultColorId, int initialStock = 10)
         {
             ClearProductNavigationValidation();
@@ -172,6 +176,7 @@ namespace QuanLyQuanAoWeb.Areas.Admin.Controllers
         }
 
         // 3. GET: Chi tiết (Details) + Quản lý biến thể
+        [RequirePermission("PRODUCT_VIEW", "PRODUCT_MANAGE")]
         public async Task<IActionResult> Details(int? id)
         {
             if (id == null) return NotFound();
@@ -194,6 +199,7 @@ namespace QuanLyQuanAoWeb.Areas.Admin.Controllers
         // POST: Thêm biến thể mới cho sản phẩm
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [RequirePermission("PRODUCT_MANAGE")]
         public async Task<IActionResult> AddVariant(int productId, int sizeId, int colorId, string? sku, int stockQuantity)
         {
             var product = await _context.Products.FindAsync(productId);
@@ -258,6 +264,7 @@ namespace QuanLyQuanAoWeb.Areas.Admin.Controllers
         }
 
         // 4. GET: Sửa (Edit)
+        [RequirePermission("PRODUCT_MANAGE")]
         public async Task<IActionResult> Edit(int? id)
         {
             if (id == null) return NotFound();
@@ -272,6 +279,7 @@ namespace QuanLyQuanAoWeb.Areas.Admin.Controllers
         // POST: Sửa (Edit)
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [RequirePermission("PRODUCT_MANAGE")]
         public async Task<IActionResult> Edit(int id, Product product, IFormFile? imageFile)
         {
             if (id != product.ProductId) return NotFound();
@@ -340,6 +348,7 @@ namespace QuanLyQuanAoWeb.Areas.Admin.Controllers
 
         // 5. GET: Xác nhận xóa mềm
         [HttpGet]
+        [RequirePermission("PRODUCT_MANAGE")]
         public async Task<IActionResult> Delete(int? id)
         {
             if (id == null) return NotFound();
@@ -356,6 +365,7 @@ namespace QuanLyQuanAoWeb.Areas.Admin.Controllers
         // POST: Thực hiện xóa mềm
         [HttpPost, ActionName("Delete")]
         [ValidateAntiForgeryToken]
+        [RequirePermission("PRODUCT_MANAGE")]
         public async Task<IActionResult> DeleteConfirmed(int id)
         {
             var product = await _context.Products.FindAsync(id);

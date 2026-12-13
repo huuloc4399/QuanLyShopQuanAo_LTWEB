@@ -120,6 +120,12 @@
                                     <li class="px-3 py-1 small text-muted">Quyền: <strong class="text-orange">@User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value</strong></li>
                                     <li><hr class="dropdown-divider"></li>
                                     <li>
+                                        <a class="dropdown-item text-navy" asp-area="" asp-controller="Order" asp-action="Index">
+                                            <i class="bi bi-bag-check me-2 text-orange"></i>Đơn hàng của tôi
+                                        </a>
+                                    </li>
+                                    <li><hr class="dropdown-divider"></li>
+                                    <li>
                                         <form asp-area="" asp-controller="Account" asp-action="Logout" method="post">
                                             @Html.AntiForgeryToken()
                                             <button type="submit" class="dropdown-item text-danger">

@@ -1,0 +1,245 @@
+@model List<QuanLyQuanAoWeb.Models.Order>
+@using QuanLyQuanAoWeb.Controllers
+@{
+    ViewData["Title"] = "Đơn Hàng Của Tôi";
+    string? status = ViewBag.Status as string;
+    string? keyword = ViewBag.Keyword as string;
+
+    int countAll = ViewBag.CountAll is int c0 ? c0 : 0;
+    int countPending = ViewBag.CountPending is int c1 ? c1 : 0;
+    int countConfirmed = ViewBag.CountConfirmed is int c2 ? c2 : 0;
+    int countShipping = ViewBag.CountShipping is int c3 ? c3 : 0;
+    int countDelivered = ViewBag.CountDelivered is int c4 ? c4 : 0;
+    int countCancelled = ViewBag.CountCancelled is int c5 ? c5 : 0;
+}
+
+<!-- Banner Navy -->
+<div class="bg-navy text-white py-4 mb-4">
+    <div class="container">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb mb-2 small text-white-50">
+                <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index" class="text-white-50 text-decoration-none">Trang chủ</a></li>
+                <li class="breadcrumb-item active text-white" aria-current="page">Đơn hàng của tôi</li>
+            </ol>
+        </nav>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <h1 class="h3 fw-bold mb-1 text-white"><i class="bi bi-bag-check text-orange me-2"></i>ĐƠN HÀNG CỦA TÔI</h1>
+                <p class="text-white-50 small mb-0">Theo dõi trạng thái xử lý, giao hàng và lịch sử mua sắm của bạn</p>
+            </div>
+            <a asp-controller="Home" asp-action="Products" class="btn btn-brand-orange btn-sm px-3 py-2 fw-semibold">
+                <i class="bi bi-plus-circle me-1"></i> Mua thêm sản phẩm
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="container pb-5">
+    @if (TempData["SuccessMessage"] != null)
+    {
+        <div class="alert alert-success alert-dismissible fade show border-0 shadow-sm" role="alert">
+            <i class="bi bi-check-circle-fill me-2"></i>@TempData["SuccessMessage"]
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    }
+    @if (TempData["ErrorMessage"] != null)
+    {
+        <div class="alert alert-danger alert-dismissible fade show border-0 shadow-sm" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i>@TempData["ErrorMessage"]
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    }
+
+    <!-- Tabs lọc trạng thái -->
+    <div class="card border border-sand shadow-sm rounded-3 mb-4">
+        <div class="card-body p-2 p-md-3">
+            <ul class="nav nav-pills flex-wrap gap-1 mb-3">
+                <li class="nav-item">
+                    <a class="nav-link btn-sm @(string.IsNullOrEmpty(status) ? "bg-navy text-white" : "text-navy bg-light")" asp-action="Index" asp-route-keyword="@keyword">
+                        Tất cả <span class="badge @(string.IsNullOrEmpty(status) ? "bg-orange text-white" : "bg-secondary") ms-1">@countAll</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link btn-sm @(status == "Chờ xác nhận" ? "bg-navy text-white" : "text-navy bg-light")" asp-action="Index" asp-route-status="Chờ xác nhận" asp-route-keyword="@keyword">
+                        Chờ xác nhận <span class="badge bg-warning text-dark ms-1">@countPending</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link btn-sm @(status == "Đã xác nhận" ? "bg-navy text-white" : "text-navy bg-light")" asp-action="Index" asp-route-status="Đã xác nhận" asp-route-keyword="@keyword">
+                        Đã xác nhận <span class="badge bg-primary ms-1">@countConfirmed</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link btn-sm @(status == "Đang giao" ? "bg-navy text-white" : "text-navy bg-light")" asp-action="Index" asp-route-status="Đang giao" asp-route-keyword="@keyword">
+                        Đang giao <span class="badge bg-info text-dark ms-1">@countShipping</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link btn-sm @(status == "Đã giao" ? "bg-navy text-white" : "text-navy bg-light")" asp-action="Index" asp-route-status="Đã giao" asp-route-keyword="@keyword">
+                        Đã giao <span class="badge bg-success ms-1">@countDelivered</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link btn-sm @(status == "Đã hủy" ? "bg-navy text-white" : "text-navy bg-light")" asp-action="Index" asp-route-status="Đã hủy" asp-route-keyword="@keyword">
+                        Đã hủy <span class="badge bg-danger ms-1">@countCancelled</span>
+                    </a>
+                </li>
+            </ul>
+
+            <!-- Tìm kiếm -->
+            <form method="get" asp-action="Index" class="row g-2 align-items-center">
+                <input type="hidden" name="status" value="@status" />
+                <div class="col-md-9">
+                    <div class="input-group">
+                        <span class="input-group-text bg-white border-sand"><i class="bi bi-search text-muted"></i></span>
+                        <input type="text" name="keyword" value="@keyword" class="form-control border-sand" placeholder="Tìm theo mã đơn hàng (VD: ORD-...), tên sản phẩm, SĐT người nhận..." />
+                    </div>
+                </div>
+                <div class="col-md-3 d-flex gap-2">
+                    <button type="submit" class="btn btn-brand-navy flex-grow-1 fw-semibold">Tìm kiếm</button>
+                    @if (!string.IsNullOrEmpty(keyword) || !string.IsNullOrEmpty(status))
+                    {
+                        <a asp-action="Index" class="btn btn-outline-secondary">Xóa lọc</a>
+                    }
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Danh sách đơn hàng -->
+    @if (Model.Any())
+    {
+        <div class="d-flex flex-column gap-3">
+            @foreach (var order in Model)
+            {
+                string displayStatus = OrderController.NormalizeStatus(order.OrderStatus);
+                string badgeClass = displayStatus switch
+                {
+                    "Đã giao" => "bg-success",
+                    "Đang giao" => "bg-info text-dark",
+                    "Đã xác nhận" => "bg-primary",
+                    "Đã hủy" => "bg-danger",
+                    _ => "bg-warning text-dark"
+                };
+
+                string paymentBadge = order.PaymentStatus switch
+                {
+                    "Đã thanh toán" => "bg-success-subtle text-success border border-success-subtle",
+                    "Thanh toán thất bại" => "bg-danger-subtle text-danger border border-danger-subtle",
+                    "Đã hủy" => "bg-secondary-subtle text-secondary border border-secondary-subtle",
+                    _ => "bg-warning-subtle text-dark border border-warning-subtle"
+                };
+
+                bool canRetryPayment = order.PaymentMethod != "COD"
+                    && order.PaymentStatus != "Đã thanh toán"
+                    && displayStatus != "Đã hủy"
+                    && displayStatus != "Đã giao";
+
+                var latestReturn = order.Returns.OrderByDescending(r => r.RequestedAt).FirstOrDefault();
+                bool hasActiveReturn = order.Returns.Any(r => r.Status != "REJECTED" && r.Status != "CANCELLED");
+                bool canRequestReturn = displayStatus == "Đã giao" && !hasActiveReturn;
+
+                <div class="card border border-sand shadow-sm rounded-3 overflow-hidden">
+                    <!-- Header đơn -->
+                    <div class="card-header bg-warm border-bottom border-sand py-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div class="d-flex flex-wrap align-items-center gap-2 gap-md-3">
+                            <a asp-action="Details" asp-route-id="@order.OrderId" class="fw-bold text-navy text-decoration-none fs-6">
+                                <i class="bi bi-receipt text-orange me-1"></i>@order.OrderCode
+                            </a>
+                            <span class="text-muted small"><i class="bi bi-calendar3 me-1"></i>@order.OrderDate.ToString("dd/MM/yyyy HH:mm")</span>
+                            <span class="badge bg-dark">@order.PaymentMethod</span>
+                            <span class="badge @paymentBadge">@order.PaymentStatus</span>
+                            @if (latestReturn != null)
+                            {
+                                <span class="badge bg-info-subtle text-primary border border-info-subtle">
+                                    <i class="bi bi-arrow-left-right me-1"></i>@OrderController.TranslateReturnStatus(latestReturn.Status)
+                                </span>
+                            }
+                        </div>
+                        <span class="badge @badgeClass fs-6 px-3 py-2">@displayStatus</span>
+                    </div>
+
+                    <!-- Danh sách tóm tắt sản phẩm -->
+                    <div class="card-body px-4 py-3">
+                        <div class="row align-items-center g-3">
+                            <div class="col-lg-8">
+                                @foreach (var item in order.OrderDetails.Take(2))
+                                {
+                                    <div class="d-flex justify-content-between align-items-center py-1 @(item != order.OrderDetails.First() ? "border-top border-sand" : "")">
+                                        <div>
+                                            <div class="fw-semibold text-dark">@item.ProductNameSnapshot</div>
+                                            <div class="small text-muted">
+                                                Size: <span class="fw-semibold">@item.SizeNameSnapshot</span> |
+                                                Màu: <span class="fw-semibold">@item.ColorNameSnapshot</span> |
+                                                SL: <span class="fw-bold text-navy">x@(item.Quantity)</span>
+                                            </div>
+                                        </div>
+                                        <div class="fw-semibold text-nowrap ms-3">
+                                            @((item.UnitPrice * item.Quantity).ToString("N0")) đ
+                                        </div>
+                                    </div>
+                                }
+                                @if (order.OrderDetails.Count > 2)
+                                {
+                                    <div class="small text-muted mt-1 fst-italic">
+                                        + @(order.OrderDetails.Count - 2) sản phẩm khác trong đơn hàng...
+                                    </div>
+                                }
+                            </div>
+
+                            <div class="col-lg-4 text-lg-end border-top border-lg-top-0 pt-3 pt-lg-0">
+                                <div class="small text-muted">Tổng thanh toán (@order.OrderDetails.Sum(d => d.Quantity) sản phẩm):</div>
+                                <div class="fs-4 fw-bold text-danger mb-2">@order.TotalAmount.ToString("N0") đ</div>
+                                <div class="d-flex flex-wrap justify-content-lg-end gap-2">
+                                    @if (canRetryPayment)
+                                    {
+                                        <a asp-controller="Payment" asp-action="PaymentFailed" asp-route-orderId="@order.OrderId" class="btn btn-outline-danger btn-sm fw-semibold">
+                                            <i class="bi bi-credit-card me-1"></i>Thanh toán lại
+                                        </a>
+                                    }
+                                    @if (canRequestReturn)
+                                    {
+                                        <a asp-action="Details" asp-route-id="@order.OrderId" asp-route-openReturn="true" class="btn btn-outline-warning text-dark btn-sm fw-semibold">
+                                            <i class="bi bi-arrow-left-right me-1"></i>Đổi / Trả hàng
+                                        </a>
+                                    }
+                                    <a asp-action="Details" asp-route-id="@order.OrderId" class="btn btn-brand-navy btn-sm px-3 fw-semibold">
+                                        Xem chi tiết &amp; theo dõi <i class="bi bi-arrow-right ms-1"></i>
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="card border border-sand shadow-sm rounded-4 p-5 text-center my-4 bg-white">
+            <div class="text-muted mb-3">
+                <i class="bi bi-box-seam" style="font-size: 4rem;"></i>
+            </div>
+            <h4 class="fw-bold text-navy">Chưa có đơn hàng nào</h4>
+            <p class="text-muted mb-4">
+                @if (!string.IsNullOrEmpty(status) || !string.IsNullOrEmpty(keyword))
+                {
+                    <span>Không tìm thấy đơn hàng nào khớp với bộ lọc hiện tại.</span>
+                }
+                else
+                {
+                    <span>Bạn chưa đặt đơn hàng nào. Hãy khám phá bộ sưu tập đồng phục chất lượng tại HUIT Uniform!</span>
+                }
+            </p>
+            <div class="d-flex justify-content-center gap-2">
+                @if (!string.IsNullOrEmpty(status) || !string.IsNullOrEmpty(keyword))
+                {
+                    <a asp-action="Index" class="btn btn-outline-secondary px-4">Xem tất cả đơn hàng</a>
+                }
+                <a asp-controller="Home" asp-action="Products" class="btn btn-brand-orange px-4 fw-semibold">
+                    <i class="bi bi-bag-fill me-2"></i>Mua sắm ngay
+                </a>
+            </div>
+        </div>
+    }
+</div>
