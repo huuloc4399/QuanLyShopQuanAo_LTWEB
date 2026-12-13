@@ -134,9 +134,21 @@
                         <span class="fs-4 fw-bold text-danger">@subTotal.ToString("N0") đ</span>
                     </div>
 
-                    <a asp-action="Checkout" class="btn btn-danger btn-lg w-100 fw-bold py-3 shadow-sm mb-3">
-                        <i class="bi bi-credit-card me-2"></i>Tiến Hành Thanh Toán
-                    </a>
+                    @if (User.Identity?.IsAuthenticated == true)
+                    {
+                        <a asp-action="Checkout" class="btn btn-danger btn-lg w-100 fw-bold py-3 shadow-sm mb-3">
+                            <i class="bi bi-credit-card me-2"></i>Tiến Hành Thanh Toán
+                        </a>
+                    }
+                    else
+                    {
+                        <div class="alert alert-warning small py-2 px-3 mb-3">
+                            <i class="bi bi-lock-fill me-1"></i>Vui lòng <strong>đăng nhập tài khoản</strong> (Khách hàng / Nhân viên / Admin) để tiến hành thanh toán đơn hàng.
+                        </div>
+                        <a asp-controller="Account" asp-action="Login" asp-route-returnUrl="@Url.Action("Checkout", "Cart")" class="btn btn-dark btn-lg w-100 fw-bold py-3 shadow-sm mb-3">
+                            <i class="bi bi-box-arrow-in-right me-2"></i>Đăng Nhập Để Thanh Toán
+                        </a>
+                    }
                     <small class="text-muted text-center d-block">
                         <i class="bi bi-shield-lock-fill text-success me-1"></i>Thanh toán an toàn & bảo mật
                     </small>

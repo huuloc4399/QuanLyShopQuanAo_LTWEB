@@ -29,5 +29,19 @@ namespace QuanLyQuanAoWeb.Services.Payment
             var envCode = Environment.GetEnvironmentVariable("VNPAY_TMN_CODE");
             return !string.IsNullOrWhiteSpace(envCode) ? envCode.Trim() : (TmnCode ?? string.Empty).Trim();
         }
+
+        /// <summary>
+        /// Kiểm tra xem khóa VNPay Sandbox thật đã được cấu hình hay chưa
+        /// (không rỗng và không phải chuỗi placeholder mẫu YOUR_...).
+        /// </summary>
+        public bool IsConfigured()
+        {
+            var tmn = GetEffectiveTmnCode();
+            var secret = GetEffectiveHashSecret();
+            return !string.IsNullOrWhiteSpace(tmn)
+                   && !string.IsNullOrWhiteSpace(secret)
+                   && !tmn.StartsWith("YOUR_", StringComparison.OrdinalIgnoreCase)
+                   && !secret.StartsWith("YOUR_", StringComparison.OrdinalIgnoreCase);
+        }
     }
 }

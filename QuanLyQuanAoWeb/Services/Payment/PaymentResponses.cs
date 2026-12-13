@@ -5,6 +5,7 @@ namespace QuanLyQuanAoWeb.Services.Payment
     public class PaymentCallbackResult
     {
         public bool IsSuccess { get; set; }
+        public bool IsValidSignature { get; set; } = true;
         public int OrderId { get; set; }
         public string OrderCode { get; set; } = string.Empty;
         public string PaymentMethod { get; set; } = string.Empty;

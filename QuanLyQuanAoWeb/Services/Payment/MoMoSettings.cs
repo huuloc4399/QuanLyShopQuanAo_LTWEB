@@ -35,5 +35,22 @@ namespace QuanLyQuanAoWeb.Services.Payment
             var envPartner = Environment.GetEnvironmentVariable("MOMO_PARTNER_CODE");
             return !string.IsNullOrWhiteSpace(envPartner) ? envPartner.Trim() : (PartnerCode ?? string.Empty).Trim();
         }
+
+        /// <summary>
+        /// Kiểm tra xem khóa MoMo Sandbox thật đã được cấu hình hay chưa
+        /// (không rỗng và không phải chuỗi placeholder mẫu YOUR_...).
+        /// </summary>
+        public bool IsConfigured()
+        {
+            var partner = GetEffectivePartnerCode();
+            var access = GetEffectiveAccessKey();
+            var secret = GetEffectiveSecretKey();
+            return !string.IsNullOrWhiteSpace(partner)
+                   && !string.IsNullOrWhiteSpace(access)
+                   && !string.IsNullOrWhiteSpace(secret)
+                   && !partner.StartsWith("YOUR_", StringComparison.OrdinalIgnoreCase)
+                   && !access.StartsWith("YOUR_", StringComparison.OrdinalIgnoreCase)
+                   && !secret.StartsWith("YOUR_", StringComparison.OrdinalIgnoreCase);
+        }
     }
 }

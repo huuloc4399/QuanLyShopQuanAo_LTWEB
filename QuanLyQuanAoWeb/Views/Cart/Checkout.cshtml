@@ -38,8 +38,16 @@
         </div>
     }
 
-    <form asp-action="Checkout" method="post">
-        @Html.AntiForgeryToken()
+    @if (!ViewData.ModelState.IsValid)
+    {
+        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+            <strong><i class="bi bi-exclamation-triangle-fill me-2"></i>Vui lòng kiểm tra lại thông tin đặt hàng:</strong>
+            <div asp-validation-summary="All" class="mb-0 mt-1 small"></div>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    }
+
+    <form asp-action="Checkout" method="post" id="checkoutForm">
         <div class="row g-4">
             <!-- Thông tin giao hàng & Phương thức thanh toán -->
             <div class="col-lg-7">
@@ -86,9 +94,9 @@
                         <i class="bi bi-wallet2 text-danger me-2"></i>2. Phương Thức Thanh Toán
                     </h5>
 
-                    <div class="form-check p-3 border rounded-3 mb-2 bg-light">
-                        <input class="form-check-input" type="radio" asp-for="PaymentMethod" value="COD" id="payCod" checked>
-                        <label class="form-check-label d-flex align-items-center justify-content-between w-100" for="payCod">
+                    <div class="form-check ps-5 pe-3 py-3 border rounded-3 mb-2 payment-option @(Model.PaymentMethod == "COD" ? "bg-light border-danger" : "")">
+                        <input class="form-check-input" type="radio" asp-for="PaymentMethod" value="COD" id="payCod">
+                        <label class="form-check-label d-flex align-items-center justify-content-between w-100" for="payCod" style="cursor: pointer;">
                             <div>
                                 <span class="fw-bold d-block text-dark">Thanh toán khi nhận hàng (COD)</span>
                                 <small class="text-muted">Kiểm tra sản phẩm và thanh toán tiền mặt cho bưu tá khi nhận hàng</small>
@@ -97,9 +105,9 @@
                         </label>
                     </div>
 
-                    <div class="form-check p-3 border rounded-3 mb-2">
+                    <div class="form-check ps-5 pe-3 py-3 border rounded-3 mb-2 payment-option @(Model.PaymentMethod == "VNPAY" ? "bg-light border-primary" : "")">
                         <input class="form-check-input" type="radio" asp-for="PaymentMethod" value="VNPAY" id="payVnpay">
-                        <label class="form-check-label d-flex align-items-center justify-content-between w-100" for="payVnpay">
+                        <label class="form-check-label d-flex align-items-center justify-content-between w-100" for="payVnpay" style="cursor: pointer;">
                             <div>
                                 <span class="fw-bold d-block text-primary">Cổng thanh toán VNPay (Sandbox)</span>
                                 <small class="text-muted">Quét mã VNPAY-QR, Thẻ ATM 40+ Ngân hàng nội địa, Thẻ Visa/Mastercard</small>
@@ -108,9 +116,9 @@
                         </label>
                     </div>
 
-                    <div class="form-check p-3 border rounded-3 mb-2">
+                    <div class="form-check ps-5 pe-3 py-3 border rounded-3 mb-2 payment-option @(Model.PaymentMethod == "MOMO" ? "bg-light border-danger" : "")">
                         <input class="form-check-input" type="radio" asp-for="PaymentMethod" value="MOMO" id="payMomo">
-                        <label class="form-check-label d-flex align-items-center justify-content-between w-100" for="payMomo">
+                        <label class="form-check-label d-flex align-items-center justify-content-between w-100" for="payMomo" style="cursor: pointer;">
                             <div>
                                 <span class="fw-bold d-block text-danger">Ví điện tử MoMo (Sandbox)</span>
                                 <small class="text-muted">Quét mã MoMo-QR hoặc ứng dụng Ví điện tử MoMo an toàn 24/7</small>
@@ -118,6 +126,7 @@
                             <span class="badge bg-danger-subtle text-danger p-2 fs-5"><i class="bi bi-wallet2"></i></span>
                         </label>
                     </div>
+                    <span asp-validation-for="PaymentMethod" class="text-danger small"></span>
                 </div>
             </div>
 
@@ -158,6 +167,14 @@
                             <input type="text" asp-for="CouponCode" id="inputCoupon" class="form-control text-uppercase" placeholder="Nhập mã (VD: HUIT2026)" />
                             <button type="button" class="btn btn-outline-danger" onclick="applyCoupon()">Áp Dụng</button>
                         </div>
+                        @if (ViewBag.CouponSuccess != null)
+                        {
+                            <div class="text-success small mt-1"><i class="bi bi-check-circle-fill me-1"></i>@ViewBag.CouponSuccess</div>
+                        }
+                        @if (ViewBag.CouponError != null)
+                        {
+                            <div class="text-danger small mt-1"><i class="bi bi-exclamation-circle-fill me-1"></i>@ViewBag.CouponError</div>
+                        }
                     </div>
 
                     <div class="d-flex justify-content-between mb-2">
@@ -199,12 +216,66 @@
 </div>
 
 @section Scripts {
+    <partial name="_ValidationScriptsPartial" />
     <script>
-        function applyCoupon() {
-            var code = document.getElementById('inputCoupon').value.trim();
-            if (code) {
-                window.location.href = '@Url.Action("Checkout", "Cart")?couponCode=' + encodeURIComponent(code);
+        (function () {
+            const draftKey = 'huit_checkout_draft';
+
+            // Khôi phục thông tin đã nhập sau khi reload để áp mã giảm giá
+            try {
+                const raw = sessionStorage.getItem(draftKey);
+                if (raw) {
+                    const draft = JSON.parse(raw);
+                    ['ReceiverName', 'ReceiverPhone', 'CustomerEmail', 'ShippingAddress', 'OrderNotes'].forEach(function (id) {
+                        const el = document.getElementById(id);
+                        if (el && !el.value && draft[id]) {
+                            el.value = draft[id];
+                        }
+                    });
+                    if (draft.PaymentMethod) {
+                        const radio = document.querySelector('input[name="PaymentMethod"][value="' + draft.PaymentMethod + '"]');
+                        if (radio) radio.checked = true;
+                    }
+                    sessionStorage.removeItem(draftKey);
+                }
+            } catch (e) { }
+
+            function updatePaymentHighlight() {
+                document.querySelectorAll('.payment-option').forEach(function (box) {
+                    const input = box.querySelector('input[type="radio"]');
+                    box.classList.remove('bg-light', 'border-danger', 'border-primary');
+                    if (input && input.checked) {
+                        box.classList.add('bg-light', input.value === 'VNPAY' ? 'border-primary' : 'border-danger');
+                    }
+                });
             }
-        }
+
+            document.querySelectorAll('input[name="PaymentMethod"]').forEach(function (r) {
+                r.addEventListener('change', updatePaymentHighlight);
+            });
+            updatePaymentHighlight();
+
+            window.applyCoupon = function () {
+                var code = document.getElementById('inputCoupon').value.trim();
+                try {
+                    const selected = document.querySelector('input[name="PaymentMethod"]:checked');
+                    const draft = {
+                        ReceiverName: document.getElementById('ReceiverName')?.value || '',
+                        ReceiverPhone: document.getElementById('ReceiverPhone')?.value || '',
+                        CustomerEmail: document.getElementById('CustomerEmail')?.value || '',
+                        ShippingAddress: document.getElementById('ShippingAddress')?.value || '',
+                        OrderNotes: document.getElementById('OrderNotes')?.value || '',
+                        PaymentMethod: selected ? selected.value : 'COD'
+                    };
+                    sessionStorage.setItem(draftKey, JSON.stringify(draft));
+                } catch (e) { }
+
+                if (code) {
+                    window.location.href = '@Url.Action("Checkout", "Cart")?couponCode=' + encodeURIComponent(code);
+                } else {
+                    window.location.href = '@Url.Action("Checkout", "Cart")';
+                }
+            };
+        })();
     </script>
 }

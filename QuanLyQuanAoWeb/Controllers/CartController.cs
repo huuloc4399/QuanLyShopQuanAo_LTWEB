@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using QuanLyQuanAoWeb.Data;
@@ -232,7 +233,8 @@ namespace QuanLyQuanAoWeb.Controllers
             return RedirectToAction(nameof(Index));
         }
 
-        // GET: /Cart/Checkout
+        // GET: /Cart/Checkout (Yêu cầu đăng nhập mới được thanh toán)
+        [Authorize]
         [HttpGet]
         public async Task<IActionResult> Checkout(string? couponCode = null)
         {
@@ -251,9 +253,8 @@ namespace QuanLyQuanAoWeb.Controllers
 
                 if (!items.Any())
                 {
-                    // Hỗ trợ hiển thị sản phẩm mẫu để người dùng có thể trực tiếp kiểm tra và trải nghiệm giao diện Checkout (COD, VNPay, MoMo)
-                    items = GetSampleCheckoutItems();
-                    ViewBag.Notice = "Hiển thị sản phẩm mẫu để bạn kiểm tra trực quan giao diện thanh toán.";
+                    TempData["ErrorMessage"] = "Giỏ hàng của bạn đang trống! Vui lòng thêm sản phẩm trước khi thanh toán.";
+                    return RedirectToAction(nameof(Index));
                 }
 
                 decimal subtotal = items.Sum(i => i.Quantity * (i.Variant?.Product?.FinalPrice ?? 0));
@@ -266,8 +267,21 @@ namespace QuanLyQuanAoWeb.Controllers
 
                 if (!string.IsNullOrWhiteSpace(couponCode))
                 {
-                    var cp = availableCoupons.FirstOrDefault(c => c.CouponCode.Equals(couponCode.Trim(), StringComparison.OrdinalIgnoreCase));
-                    if (cp != null && subtotal >= cp.MinOrderAmount)
+                    var trimmedCode = couponCode.Trim();
+                    var cp = availableCoupons.FirstOrDefault(c => c.CouponCode.Equals(trimmedCode, StringComparison.OrdinalIgnoreCase));
+                    if (cp == null)
+                    {
+                        ViewBag.CouponError = $"Mã giảm giá \"{trimmedCode}\" không tồn tại hoặc đã hết hạn.";
+                    }
+                    else if (cp.StartDate > DateTime.Now || cp.UsedCount >= cp.UsageLimit)
+                    {
+                        ViewBag.CouponError = $"Mã giảm giá \"{cp.CouponCode}\" chưa đến thời gian áp dụng hoặc đã hết lượt sử dụng.";
+                    }
+                    else if (subtotal < cp.MinOrderAmount)
+                    {
+                        ViewBag.CouponError = $"Mã \"{cp.CouponCode}\" áp dụng cho đơn từ {cp.MinOrderAmount:N0} đ trở lên.";
+                    }
+                    else
                     {
                         if (cp.DiscountPercent.HasValue && cp.DiscountPercent > 0)
                         {
@@ -281,6 +295,7 @@ namespace QuanLyQuanAoWeb.Controllers
                         {
                             discountAmount = Math.Min(cp.DiscountAmount.Value, subtotal);
                         }
+                        ViewBag.CouponSuccess = $"Đã áp dụng mã \"{cp.CouponCode}\" (-{discountAmount:N0} đ).";
                     }
                 }
 
@@ -337,7 +352,8 @@ namespace QuanLyQuanAoWeb.Controllers
             }
         }
 
-        // POST: /Cart/Checkout
+        // POST: /Cart/Checkout (Yêu cầu đăng nhập mới được đặt hàng & thanh toán)
+        [Authorize]
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Checkout(QuanLyQuanAoWeb.Models.ViewModels.CheckoutViewModel model)
@@ -362,11 +378,40 @@ namespace QuanLyQuanAoWeb.Controllers
                     return RedirectToAction(nameof(Index));
                 }
 
+                model.PaymentMethod = (model.PaymentMethod ?? "COD").Trim().ToUpperInvariant();
+                if (model.PaymentMethod != "COD" && model.PaymentMethod != "VNPAY" && model.PaymentMethod != "MOMO")
+                {
+                    model.PaymentMethod = "COD";
+                }
+
                 if (!ModelState.IsValid)
                 {
+                    decimal invalidSubtotal = items.Sum(i => i.Quantity * (i.Variant?.Product?.FinalPrice ?? 0));
+                    decimal invalidDiscount = 0;
+                    var couponsNow = await _context.Coupons.Where(c => c.IsActive && c.EndDate >= DateTime.Now).ToListAsync();
+                    if (!string.IsNullOrWhiteSpace(model.CouponCode))
+                    {
+                        var cp = couponsNow.FirstOrDefault(c => c.CouponCode.Equals(model.CouponCode.Trim(), StringComparison.OrdinalIgnoreCase));
+                        if (cp != null && cp.StartDate <= DateTime.Now && cp.UsedCount < cp.UsageLimit && invalidSubtotal >= cp.MinOrderAmount)
+                        {
+                            if (cp.DiscountPercent.HasValue && cp.DiscountPercent > 0)
+                            {
+                                invalidDiscount = invalidSubtotal * (cp.DiscountPercent.Value / 100m);
+                                if (cp.MaxDiscountAmount.HasValue && invalidDiscount > cp.MaxDiscountAmount.Value)
+                                    invalidDiscount = cp.MaxDiscountAmount.Value;
+                            }
+                            else if (cp.DiscountAmount.HasValue && cp.DiscountAmount > 0)
+                            {
+                                invalidDiscount = Math.Min(cp.DiscountAmount.Value, invalidSubtotal);
+                            }
+                        }
+                    }
                     model.Items = items;
-                    model.Subtotal = items.Sum(i => i.Quantity * (i.Variant?.Product?.FinalPrice ?? 0));
-                    model.AvailableCoupons = await _context.Coupons.Where(c => c.IsActive && c.EndDate >= DateTime.Now).ToListAsync();
+                    model.Subtotal = invalidSubtotal;
+                    model.ShippingFee = 0;
+                    model.DiscountAmount = invalidDiscount;
+                    model.TotalAmount = Math.Max(0, invalidSubtotal - invalidDiscount);
+                    model.AvailableCoupons = couponsNow;
                     return View(model);
                 }
 
@@ -581,6 +626,7 @@ namespace QuanLyQuanAoWeb.Controllers
         }
 
         // GET: /Cart/OrderSuccess/5
+        [Authorize]
         [HttpGet]
         public async Task<IActionResult> OrderSuccess(int id)
         {
@@ -596,6 +642,15 @@ namespace QuanLyQuanAoWeb.Controllers
                 {
                     TempData["ErrorMessage"] = "Không tìm thấy thông tin đơn hàng!";
                     return RedirectToAction("Index", "Home");
+                }
+
+                if (!User.IsInRole("Admin") && !User.IsInRole("Staff"))
+                {
+                    var uidStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+                    if (!int.TryParse(uidStr, out int currentUserId) || order.UserId != currentUserId)
+                    {
+                        return Forbid();
+                    }
                 }
 
                 return View(order);

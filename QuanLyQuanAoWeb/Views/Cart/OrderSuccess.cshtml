@@ -1,7 +1,7 @@
 @model QuanLyQuanAoWeb.Models.Order
 @{
     ViewData["Title"] = "Đặt Hàng Thành Công";
-    var payment = Model.Payments.FirstOrDefault();
+    var payment = Model.Payments.OrderByDescending(p => p.CreatedAt).FirstOrDefault();
     var latestHistory = Model.StatusHistories.OrderByDescending(h => h.ChangedAt).FirstOrDefault();
 }
 

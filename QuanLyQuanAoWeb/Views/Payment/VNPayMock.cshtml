@@ -1,0 +1,162 @@
+@model QuanLyQuanAoWeb.Models.Order
+@{
+    ViewData["Title"] = "Cổng Thanh Toán VNPay Sandbox";
+    long paymentId = ViewBag.PaymentId is long pid ? pid : 0;
+}
+
+<div class="container py-5 mb-5">
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+            <div class="card border-0 shadow rounded-4 overflow-hidden">
+                <!-- Header VNPay -->
+                <div class="p-4 text-white d-flex flex-wrap justify-content-between align-items-center" style="background: linear-gradient(135deg, #005baa 0%, #0077cc 100%);">
+                    <div>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge bg-white text-primary fw-bolder fs-6 px-3 py-2">VNPAY<span class="text-danger">QR</span></span>
+                            <span class="badge bg-warning text-dark">SANDBOX MÔ PHỎNG</span>
+                        </div>
+                        <div class="small text-white-50 mt-2">Cổng thanh toán điện tử nội bộ (khi chưa cấu hình khóa VNPay Sandbox thật)</div>
+                    </div>
+                    <div class="text-end">
+                        <div class="small text-white-50">Giao dịch hết hạn sau</div>
+                        <div class="fs-4 fw-bold" id="vnpayTimer">15:00</div>
+                    </div>
+                </div>
+
+                <div class="card-body p-4 p-md-5">
+                    <div class="row g-4 align-items-center">
+                        <!-- Cột QR -->
+                        <div class="col-md-5 text-center">
+                            <div class="p-3 bg-white border border-2 border-primary rounded-4 d-inline-block shadow-sm">
+                                <canvas id="vnpayQrCanvas" width="210" height="210"></canvas>
+                            </div>
+                            <div class="small text-muted mt-2">
+                                <i class="bi bi-qr-code-scan text-primary me-1"></i>Mã <strong>VNPAY-QR</strong> cho đơn <code>@Model.OrderCode</code>
+                            </div>
+                        </div>
+
+                        <!-- Cột Thông tin & Xác nhận -->
+                        <div class="col-md-7">
+                            <h5 class="fw-bold text-dark mb-3">Thông Tin Giao Dịch</h5>
+                            <div class="bg-light rounded-3 p-3 mb-3">
+                                <div class="d-flex justify-content-between mb-2">
+                                    <span class="text-muted">Đơn vị thụ hưởng:</span>
+                                    <span class="fw-semibold">HUIT Uniform &amp; Workwear</span>
+                                </div>
+                                <div class="d-flex justify-content-between mb-2">
+                                    <span class="text-muted">Mã đơn hàng:</span>
+                                    <span class="fw-bold text-primary">@Model.OrderCode</span>
+                                </div>
+                                <div class="d-flex justify-content-between mb-2">
+                                    <span class="text-muted">Người nhận:</span>
+                                    <span class="fw-semibold">@Model.ReceiverName (@Model.ReceiverPhone)</span>
+                                </div>
+                                <hr class="my-2" />
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <span class="fw-bold text-dark">Số tiền thanh toán:</span>
+                                    <span class="fs-4 fw-bold text-danger">@Model.TotalAmount.ToString("N0") đ</span>
+                                </div>
+                            </div>
+
+                            <form asp-controller="Payment" asp-action="ConfirmVNPayMock" method="post">
+                                <input type="hidden" name="orderCode" value="@Model.OrderCode" />
+                                <input type="hidden" name="paymentId" value="@paymentId" />
+
+                                <div class="mb-3">
+                                    <label class="form-label small fw-semibold text-muted">Chọn phương thức / Ngân hàng test</label>
+                                    <select name="bankCode" class="form-select">
+                                        <option value="VNPAYQR" selected>Ứng dụng ngân hàng quét VNPAY-QR</option>
+                                        <option value="NCB">Ngân hàng Quốc Dân (NCB - Thẻ test Sandbox)</option>
+                                        <option value="VIETCOMBANK">Vietcombank (VCB)</option>
+                                        <option value="BIDV">Ngân hàng BIDV</option>
+                                        <option value="TECHCOMBANK">Techcombank (TCB)</option>
+                                    </select>
+                                </div>
+
+                                <div class="d-grid gap-2">
+                                    <button type="submit" name="actionType" value="success" class="btn btn-primary btn-lg fw-bold py-2 shadow-sm">
+                                        <i class="bi bi-check-circle-fill me-2"></i>Xác Nhận Thanh Toán Thành Công
+                                    </button>
+                                    <button type="submit" name="actionType" value="cancel" class="btn btn-outline-danger fw-semibold">
+                                        <i class="bi bi-x-circle me-1"></i>Hủy Giao Dịch (Giả lập thất bại)
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    <div class="alert alert-info border-0 bg-primary-subtle text-dark small mt-4 mb-0">
+                        <i class="bi bi-info-circle-fill text-primary me-2"></i>
+                        <strong>Lưu ý:</strong> Giao dịch sau khi xác nhận sẽ đi qua đúng luồng ký chữ ký <code>HMAC-SHA512</code> và xử lý tại <code>/Payment/VNPayCallback</code> để cập nhật trạng thái thanh toán, trừ tồn kho và ghi sổ kho. Để dùng cổng VNPay Sandbox thật, hãy điền <code>VNPay:TmnCode</code> và <code>VNPay:HashSecret</code> vào <code>appsettings.json</code>.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            // Vẽ mã QR định danh giao dịch trực tiếp trên Canvas (hoạt động cả khi offline)
+            function drawQr(canvasId, seedText, color) {
+                var canvas = document.getElementById(canvasId);
+                if (!canvas) return;
+                var ctx = canvas.getContext('2d');
+                var size = 25;
+                var cell = Math.floor(canvas.width / size);
+                var offset = Math.floor((canvas.width - size * cell) / 2);
+
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                function drawFinder(r0, c0) {
+                    for (var r = 0; r < 7; r++) {
+                        for (var c = 0; c < 7; c++) {
+                            var isBorder = r === 0 || r === 6 || c === 0 || c === 6;
+                            var isCenter = r >= 2 && r <= 4 && c >= 2 && c <= 4;
+                            ctx.fillStyle = (isBorder || isCenter) ? color : '#ffffff';
+                            ctx.fillRect(offset + (c0 + c) * cell, offset + (r0 + r) * cell, cell, cell);
+                        }
+                    }
+                }
+
+                var hash = 2166136261;
+                for (var i = 0; i < seedText.length; i++) {
+                    hash ^= seedText.charCodeAt(i);
+                    hash = Math.imul(hash, 16777619);
+                }
+
+                for (var r = 0; r < size; r++) {
+                    for (var c = 0; c < size; c++) {
+                        var inFinder = (r < 8 && c < 8) || (r < 8 && c >= size - 8) || (r >= size - 8 && c < 8);
+                        if (inFinder) continue;
+                        hash ^= (r * 31 + c * 17);
+                        hash = Math.imul(hash, 16777619);
+                        if ((hash >>> 0) % 2 === 0) {
+                            ctx.fillStyle = color;
+                            ctx.fillRect(offset + c * cell, offset + r * cell, cell, cell);
+                        }
+                    }
+                }
+
+                drawFinder(0, 0);
+                drawFinder(0, size - 7);
+                drawFinder(size - 7, 0);
+            }
+
+            drawQr('vnpayQrCanvas', 'VNPAY|@Model.OrderCode|@Model.TotalAmount', '#005baa');
+
+            // Đếm ngược 15 phút
+            var seconds = 15 * 60;
+            var timerEl = document.getElementById('vnpayTimer');
+            setInterval(function () {
+                if (seconds <= 0) return;
+                seconds--;
+                var m = String(Math.floor(seconds / 60)).padStart(2, '0');
+                var s = String(seconds % 60).padStart(2, '0');
+                if (timerEl) timerEl.textContent = m + ':' + s;
+            }, 1000);
+        })();
+    </script>
+}

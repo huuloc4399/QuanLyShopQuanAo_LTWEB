@@ -11,6 +11,13 @@
                 <small class="text-light">Website Quản Lý & Kinh Doanh Quần Áo</small>
             </div>
             <div class="card-body p-4">
+                @if (ViewData["ReturnUrl"] is string retUrl && (retUrl.Contains("/Cart/Checkout", StringComparison.OrdinalIgnoreCase) || retUrl.Contains("/Payment", StringComparison.OrdinalIgnoreCase)))
+                {
+                    <div class="alert alert-warning border-0 shadow-sm small" role="alert">
+                        <i class="bi bi-shield-lock-fill me-2"></i>Vui lòng đăng nhập tài khoản (<strong>Admin</strong>, <strong>Nhân viên</strong> hoặc <strong>Khách hàng</strong>) để tiếp tục thanh toán đơn hàng. Sản phẩm trong giỏ của bạn sẽ được giữ nguyên sau khi đăng nhập.
+                    </div>
+                }
+
                 @if (TempData["SuccessMessage"] != null)
                 {
                     <div class="alert alert-success alert-dismissible fade show" role="alert">

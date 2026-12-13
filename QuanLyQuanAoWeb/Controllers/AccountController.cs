@@ -89,6 +89,9 @@ namespace QuanLyQuanAoWeb.Controllers
 
             await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal, authProperties);
 
+            // Gộp giỏ hàng tạm (Session) vào giỏ hàng của tài khoản vừa đăng nhập để không mất sản phẩm khi chuyển sang thanh toán
+            await MergeSessionCartToUserAsync(user.UserId);
+
             if (!string.IsNullOrEmpty(model.ReturnUrl) && Url.IsLocalUrl(model.ReturnUrl))
             {
                 return Redirect(model.ReturnUrl);
@@ -100,6 +103,60 @@ namespace QuanLyQuanAoWeb.Controllers
             }
 
             return RedirectToAction("Index", "Home");
+        }
+
+        private async Task MergeSessionCartToUserAsync(int userId)
+        {
+            var sessionId = HttpContext.Session.GetString("CartSessionId");
+            if (string.IsNullOrWhiteSpace(sessionId)) return;
+
+            var sessionCart = await _context.Carts
+                .Include(c => c.CartItems)
+                .FirstOrDefaultAsync(c => c.SessionId == sessionId);
+
+            if (sessionCart == null || !sessionCart.CartItems.Any()) return;
+
+            var userCart = await _context.Carts
+                .Include(c => c.CartItems)
+                .FirstOrDefaultAsync(c => c.UserId == userId);
+
+            if (userCart == null)
+            {
+                userCart = new Cart
+                {
+                    UserId = userId,
+                    CreatedAt = DateTime.Now,
+                    UpdatedAt = DateTime.Now
+                };
+                _context.Carts.Add(userCart);
+                await _context.SaveChangesAsync();
+            }
+
+            foreach (var sItem in sessionCart.CartItems.ToList())
+            {
+                var existing = userCart.CartItems.FirstOrDefault(ci => ci.VariantId == sItem.VariantId);
+                if (existing != null)
+                {
+                    existing.Quantity += sItem.Quantity;
+                    existing.UpdatedAt = DateTime.Now;
+                }
+                else
+                {
+                    _context.CartItems.Add(new CartItem
+                    {
+                        CartId = userCart.CartId,
+                        VariantId = sItem.VariantId,
+                        Quantity = sItem.Quantity,
+                        AddedAt = DateTime.Now
+                    });
+                }
+            }
+
+            _context.CartItems.RemoveRange(sessionCart.CartItems);
+            _context.Carts.Remove(sessionCart);
+            userCart.UpdatedAt = DateTime.Now;
+            await _context.SaveChangesAsync();
+            HttpContext.Session.Remove("CartSessionId");
         }
 
         // GET: /Account/Register

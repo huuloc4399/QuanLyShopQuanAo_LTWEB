@@ -10,6 +10,7 @@ namespace QuanLyQuanAoWeb.Services.Payment
 {
     public class VNPayService : IVNPayService
     {
+        private const string DemoFallbackSecret = "LOCAL_VNPAY_SANDBOX_DEMO_SECRET_HUIT";
         private readonly VNPaySettings _settings;
         private readonly ILogger<VNPayService> _logger;
 
@@ -19,20 +20,26 @@ namespace QuanLyQuanAoWeb.Services.Payment
             _logger = logger;
         }
 
+        public bool IsDemoMode => !_settings.IsConfigured();
+
         public string CreatePaymentUrl(Order order, Models.Payment payment, HttpContext httpContext)
         {
+            if (IsDemoMode)
+            {
+                _logger.LogInformation("VNPay chưa cấu hình khóa Sandbox thật. Chuyển sang cổng giả lập nội bộ cho đơn {OrderCode}.", order.OrderCode);
+                return BuildAbsoluteUrl($"/Payment/VNPayMock?orderCode={Uri.EscapeDataString(order.OrderCode)}&paymentId={payment.PaymentId}", httpContext);
+            }
+
             var tmnCode = _settings.GetEffectiveTmnCode();
             var hashSecret = _settings.GetEffectiveHashSecret();
 
-            if (string.IsNullOrWhiteSpace(tmnCode) || string.IsNullOrWhiteSpace(hashSecret))
-            {
-                _logger.LogWarning("VNPay TmnCode hoặc HashSecret chưa được cấu hình. Đang dùng giá trị mặc định Sandbox.");
-            }
-
             var returnUrl = BuildAbsoluteUrl(_settings.ReturnUrl, httpContext);
             var ipAddr = GetIpAddress(httpContext);
-            var createDate = DateTime.Now.ToString("yyyyMMddHHmmss");
+            var vnNow = GetVietnamNow();
+            var createDate = vnNow.ToString("yyyyMMddHHmmss");
+            var expireDate = vnNow.AddMinutes(15).ToString("yyyyMMddHHmmss");
             var amountVal = Convert.ToInt64(Math.Round(order.TotalAmount * 100, 0));
+            var txnRef = BuildGatewayTxnRef(order.OrderCode, payment.PaymentId);
 
             var payParams = new SortedDictionary<string, string>(StringComparer.Ordinal)
             {
@@ -41,41 +48,53 @@ namespace QuanLyQuanAoWeb.Services.Payment
                 { "vnp_TmnCode", tmnCode },
                 { "vnp_Amount", amountVal.ToString() },
                 { "vnp_CreateDate", createDate },
+                { "vnp_ExpireDate", expireDate },
                 { "vnp_CurrCode", _settings.CurrCode },
                 { "vnp_IpAddr", ipAddr },
                 { "vnp_Locale", _settings.Locale },
                 { "vnp_OrderInfo", $"Thanh toan don hang {order.OrderCode}" },
                 { "vnp_OrderType", "other" },
                 { "vnp_ReturnUrl", returnUrl },
-                { "vnp_TxnRef", order.OrderCode }
+                { "vnp_TxnRef", txnRef }
             };
 
-            var dataBuilder = new StringBuilder();
-            var queryBuilder = new StringBuilder();
+            var (rawData, query) = BuildSignedQuery(payParams);
+            var secureHash = HmacSha512(hashSecret, rawData);
+            var paymentUrl = $"{_settings.BaseUrl}?{query}&vnp_SecureHash={secureHash}";
 
-            foreach (var kv in payParams)
-            {
-                if (!string.IsNullOrEmpty(kv.Value))
-                {
-                    if (dataBuilder.Length > 0)
-                    {
-                        dataBuilder.Append('&');
-                        queryBuilder.Append('&');
-                    }
-
-                    var key = WebUtility.UrlEncode(kv.Key);
-                    var val = WebUtility.UrlEncode(kv.Value);
-
-                    dataBuilder.Append($"{key}={val}");
-                    queryBuilder.Append($"{key}={val}");
-                }
-            }
-
-            var secureHash = HmacSha512(hashSecret, dataBuilder.ToString());
-            var paymentUrl = $"{_settings.BaseUrl}?{queryBuilder}&vnp_SecureHash={secureHash}";
-
-            _logger.LogInformation("Đã tạo VNPay URL cho đơn hàng {OrderCode}, số tiền {Amount}", order.OrderCode, order.TotalAmount);
+            _logger.LogInformation("Đã tạo VNPay URL cho đơn hàng {OrderCode} (TxnRef: {TxnRef}), số tiền {Amount}", order.OrderCode, txnRef, order.TotalAmount);
             return paymentUrl;
+        }
+
+        public string CreateMockCallbackUrl(Order order, Models.Payment payment, bool isSuccess, string bankCode, HttpContext httpContext)
+        {
+            var hashSecret = GetVerificationSecret();
+            var tmnCode = string.IsNullOrWhiteSpace(_settings.GetEffectiveTmnCode()) ? "DEMO_TMN" : _settings.GetEffectiveTmnCode();
+            var vnNow = GetVietnamNow();
+            var amountVal = Convert.ToInt64(Math.Round(order.TotalAmount * 100, 0));
+            var txnRef = BuildGatewayTxnRef(order.OrderCode, payment.PaymentId);
+            var responseCode = isSuccess ? "00" : "24";
+            var transactionNo = isSuccess ? $"VNP{vnNow:yyMMddHHmmss}{Random.Shared.Next(100, 999)}" : "0";
+
+            var callbackParams = new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                { "vnp_Amount", amountVal.ToString() },
+                { "vnp_BankCode", string.IsNullOrWhiteSpace(bankCode) ? "VNPAYQR" : bankCode.Trim().ToUpperInvariant() },
+                { "vnp_CardType", "QRCODE" },
+                { "vnp_OrderInfo", $"Thanh toan don hang {order.OrderCode}" },
+                { "vnp_PayDate", vnNow.ToString("yyyyMMddHHmmss") },
+                { "vnp_ResponseCode", responseCode },
+                { "vnp_TmnCode", tmnCode },
+                { "vnp_TransactionNo", transactionNo },
+                { "vnp_TransactionStatus", responseCode },
+                { "vnp_TxnRef", txnRef }
+            };
+
+            var (rawData, query) = BuildSignedQuery(callbackParams);
+            var secureHash = HmacSha512(hashSecret, rawData);
+            var returnUrl = BuildAbsoluteUrl(_settings.ReturnUrl, httpContext);
+
+            return $"{returnUrl}?{query}&vnp_SecureHash={secureHash}";
         }
 
         public PaymentCallbackResult ProcessCallback(IQueryCollection query)
@@ -90,7 +109,7 @@ namespace QuanLyQuanAoWeb.Services.Payment
 
         private PaymentCallbackResult ValidateResponse(IQueryCollection query, bool isIpn)
         {
-            var hashSecret = _settings.GetEffectiveHashSecret();
+            var hashSecret = GetVerificationSecret();
             var result = new PaymentCallbackResult
             {
                 PaymentMethod = "VNPAY"
@@ -115,7 +134,8 @@ namespace QuanLyQuanAoWeb.Services.Payment
                 }
             }
 
-            var orderCode = query["vnp_TxnRef"].ToString();
+            var rawTxnRef = query["vnp_TxnRef"].ToString();
+            var orderCode = ExtractOrderCode(rawTxnRef);
             var responseCode = query["vnp_ResponseCode"].ToString();
             var transactionNo = query["vnp_TransactionNo"].ToString();
             var bankCode = query["vnp_BankCode"].ToString();
@@ -137,31 +157,20 @@ namespace QuanLyQuanAoWeb.Services.Payment
                 result.PayDate = payDate;
             }
 
-            // Xây dựng chuỗi raw hash để kiểm tra chữ ký
-            var rawDataBuilder = new StringBuilder();
-            foreach (var kv in sortedParams)
-            {
-                if (!string.IsNullOrEmpty(kv.Value))
-                {
-                    if (rawDataBuilder.Length > 0)
-                        rawDataBuilder.Append('&');
-
-                    rawDataBuilder.Append($"{WebUtility.UrlEncode(kv.Key)}={WebUtility.UrlEncode(kv.Value)}");
-                }
-            }
-
-            var calculatedHash = HmacSha512(hashSecret, rawDataBuilder.ToString());
-            bool isValidSignature = calculatedHash.Equals(secureHash, StringComparison.OrdinalIgnoreCase);
+            var (rawData, _) = BuildSignedQuery(sortedParams);
+            var calculatedHash = HmacSha512(hashSecret, rawData);
+            bool isValidSignature = !string.IsNullOrWhiteSpace(secureHash) && FixedTimeEqualsHex(calculatedHash, secureHash);
 
             if (!isValidSignature)
             {
-                _logger.LogWarning("Chữ ký VNPay không hợp lệ! OrderCode: {OrderCode}, Received: {Recv}, Calc: {Calc}",
-                    orderCode, secureHash, calculatedHash);
+                _logger.LogWarning("Chữ ký VNPay {Mode} không hợp lệ! OrderCode: {OrderCode}", isIpn ? "IPN" : "Callback", orderCode);
+                result.IsValidSignature = false;
                 result.IsSuccess = false;
                 result.Message = "Chữ ký bảo mật VNPay không hợp lệ (Dữ liệu có thể bị can thiệp)!";
                 return result;
             }
 
+            result.IsValidSignature = true;
             var transactionStatus = query["vnp_TransactionStatus"].ToString();
 
             if (responseCode == "00" && (string.IsNullOrEmpty(transactionStatus) || transactionStatus == "00"))
@@ -176,6 +185,71 @@ namespace QuanLyQuanAoWeb.Services.Payment
             }
 
             return result;
+        }
+
+        private string GetVerificationSecret()
+        {
+            var configuredSecret = _settings.GetEffectiveHashSecret();
+            return string.IsNullOrWhiteSpace(configuredSecret) ? DemoFallbackSecret : configuredSecret;
+        }
+
+        private static (string RawData, string Query) BuildSignedQuery(SortedDictionary<string, string> sortedParams)
+        {
+            var dataBuilder = new StringBuilder();
+            var queryBuilder = new StringBuilder();
+
+            foreach (var kv in sortedParams)
+            {
+                if (!string.IsNullOrEmpty(kv.Value))
+                {
+                    if (dataBuilder.Length > 0)
+                    {
+                        dataBuilder.Append('&');
+                        queryBuilder.Append('&');
+                    }
+
+                    var key = WebUtility.UrlEncode(kv.Key);
+                    var val = WebUtility.UrlEncode(kv.Value);
+
+                    dataBuilder.Append($"{key}={val}");
+                    queryBuilder.Append($"{key}={val}");
+                }
+            }
+
+            return (dataBuilder.ToString(), queryBuilder.ToString());
+        }
+
+        private static string BuildGatewayTxnRef(string orderCode, long paymentId)
+        {
+            return paymentId > 0 ? $"{orderCode}_{paymentId}" : orderCode;
+        }
+
+        private static string ExtractOrderCode(string rawTxnRef)
+        {
+            if (string.IsNullOrWhiteSpace(rawTxnRef)) return string.Empty;
+            int idx = rawTxnRef.IndexOf('_');
+            return idx > 0 ? rawTxnRef[..idx] : rawTxnRef;
+        }
+
+        private static DateTime GetVietnamNow()
+        {
+            try
+            {
+                var tz = TimeZoneInfo.FindSystemTimeZoneById("SE Asia Standard Time");
+                return TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, tz);
+            }
+            catch
+            {
+                return DateTime.UtcNow.AddHours(7);
+            }
+        }
+
+        private static bool FixedTimeEqualsHex(string expectedHex, string actualHex)
+        {
+            var expectedBytes = Encoding.ASCII.GetBytes(expectedHex.ToLowerInvariant());
+            var actualBytes = Encoding.ASCII.GetBytes(actualHex.Trim().ToLowerInvariant());
+            return expectedBytes.Length == actualBytes.Length
+                   && CryptographicOperations.FixedTimeEquals(expectedBytes, actualBytes);
         }
 
         private static string HmacSha512(string key, string inputData)

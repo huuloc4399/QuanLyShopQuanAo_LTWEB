@@ -9,6 +9,7 @@ namespace QuanLyQuanAoWeb.Services.Payment
 {
     public class MoMoService : IMoMoService
     {
+        private const string DemoFallbackSecret = "LOCAL_MOMO_SANDBOX_DEMO_SECRET_HUIT";
         private readonly MoMoSettings _settings;
         private readonly HttpClient _httpClient;
         private readonly ILogger<MoMoService> _logger;
@@ -20,31 +21,33 @@ namespace QuanLyQuanAoWeb.Services.Payment
             _logger = logger;
         }
 
+        public bool IsDemoMode => !_settings.IsConfigured();
+
         public async Task<(bool Success, string? PayUrl, string? Message)> CreatePaymentAsync(Order order, Models.Payment payment, HttpContext httpContext)
         {
+            if (IsDemoMode)
+            {
+                _logger.LogInformation("MoMo chưa cấu hình khóa Sandbox thật. Chuyển sang cổng MoMo QR giả lập nội bộ cho đơn {OrderCode}.", order.OrderCode);
+                var mockUrl = BuildAbsoluteUrl($"/Payment/MoMoMock?orderCode={Uri.EscapeDataString(order.OrderCode)}&paymentId={payment.PaymentId}", httpContext);
+                return (true, mockUrl, "Khởi tạo thanh toán MoMo Sandbox (mô phỏng nội bộ) thành công");
+            }
+
             try
             {
                 var partnerCode = _settings.GetEffectivePartnerCode();
                 var accessKey = _settings.GetEffectiveAccessKey();
                 var secretKey = _settings.GetEffectiveSecretKey();
 
-                if (string.IsNullOrWhiteSpace(partnerCode) || string.IsNullOrWhiteSpace(secretKey) || string.IsNullOrWhiteSpace(accessKey))
-                {
-                    _logger.LogWarning("MoMo PartnerCode, AccessKey hoặc SecretKey chưa được cấu hình đầy đủ.");
-                }
-
                 var redirectUrl = BuildAbsoluteUrl(_settings.ReturnUrl, httpContext);
                 var ipnUrl = BuildAbsoluteUrl(_settings.IpnUrl, httpContext);
                 var requestId = Guid.NewGuid().ToString();
-                var orderId = order.OrderCode;
+                var gatewayOrderId = BuildGatewayOrderId(order.OrderCode, payment.PaymentId);
                 var orderInfo = $"Thanh toan don hang {order.OrderCode}";
                 var amount = Convert.ToInt64(Math.Round(order.TotalAmount, 0));
                 var extraData = string.Empty;
                 var requestType = _settings.RequestType;
 
-                // Chuỗi raw hash theo chuẩn MoMo v2 Create Payment
-                var rawHash = $"accessKey={accessKey}&amount={amount}&extraData={extraData}&ipnUrl={ipnUrl}&orderId={orderId}&orderInfo={orderInfo}&partnerCode={partnerCode}&redirectUrl={redirectUrl}&requestId={requestId}&requestType={requestType}";
-
+                var rawHash = $"accessKey={accessKey}&amount={amount}&extraData={extraData}&ipnUrl={ipnUrl}&orderId={gatewayOrderId}&orderInfo={orderInfo}&partnerCode={partnerCode}&redirectUrl={redirectUrl}&requestId={requestId}&requestType={requestType}";
                 var signature = HmacSha256(secretKey, rawHash);
 
                 var requestBody = new
@@ -54,7 +57,7 @@ namespace QuanLyQuanAoWeb.Services.Payment
                     storeId = _settings.StoreId,
                     requestId,
                     amount,
-                    orderId,
+                    orderId = gatewayOrderId,
                     orderInfo,
                     redirectUrl,
                     ipnUrl,
@@ -66,12 +69,12 @@ namespace QuanLyQuanAoWeb.Services.Payment
 
                 var jsonContent = new StringContent(JsonSerializer.Serialize(requestBody), Encoding.UTF8, "application/json");
 
-                _logger.LogInformation("Gửi yêu cầu tạo thanh toán MoMo cho đơn hàng {OrderCode}, số tiền: {Amount}", orderId, amount);
+                _logger.LogInformation("Gửi yêu cầu tạo thanh toán MoMo cho đơn hàng {OrderCode} (GatewayOrderId: {GatewayOrderId}), số tiền: {Amount}", order.OrderCode, gatewayOrderId, amount);
 
                 var response = await _httpClient.PostAsync(_settings.PaymentUrl, jsonContent);
                 var responseContent = await response.Content.ReadAsStringAsync();
 
-                _logger.LogInformation("Nhận phản hồi từ MoMo API: {Response}", responseContent);
+                _logger.LogInformation("Nhận phản hồi từ MoMo API (HTTP {StatusCode})", (int)response.StatusCode);
 
                 if (string.IsNullOrWhiteSpace(responseContent))
                 {
@@ -98,13 +101,55 @@ namespace QuanLyQuanAoWeb.Services.Payment
             }
         }
 
+        public string CreateMockCallbackUrl(Order order, Models.Payment payment, bool isSuccess, HttpContext httpContext)
+        {
+            var partnerCode = GetEffectivePartnerCodeForVerify();
+            var accessKey = GetEffectiveAccessKeyForVerify();
+            var secretKey = GetEffectiveSecretKeyForVerify();
+
+            var gatewayOrderId = BuildGatewayOrderId(order.OrderCode, payment.PaymentId);
+            var requestId = Guid.NewGuid().ToString("N");
+            var amount = Convert.ToInt64(Math.Round(order.TotalAmount, 0)).ToString();
+            var orderInfo = $"Thanh toan don hang {order.OrderCode}";
+            var orderType = "momo_wallet";
+            var transId = isSuccess ? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString() : "0";
+            var resultCode = isSuccess ? "0" : "1006";
+            var message = isSuccess ? "Giao dịch thành công." : "Giao dịch đã bị khách hàng hủy bỏ.";
+            var payType = "qr";
+            var responseTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString();
+            var extraData = string.Empty;
+
+            var rawHash = $"accessKey={accessKey}&amount={amount}&extraData={extraData}&message={message}&orderId={gatewayOrderId}&orderInfo={orderInfo}&orderType={orderType}&partnerCode={partnerCode}&payType={payType}&requestId={requestId}&responseTime={responseTime}&resultCode={resultCode}&transId={transId}";
+            var signature = HmacSha256(secretKey, rawHash);
+
+            var redirectUrl = BuildAbsoluteUrl(_settings.ReturnUrl, httpContext);
+            var qs = string.Join("&", new[]
+            {
+                $"partnerCode={Uri.EscapeDataString(partnerCode)}",
+                $"orderId={Uri.EscapeDataString(gatewayOrderId)}",
+                $"requestId={Uri.EscapeDataString(requestId)}",
+                $"amount={Uri.EscapeDataString(amount)}",
+                $"orderInfo={Uri.EscapeDataString(orderInfo)}",
+                $"orderType={Uri.EscapeDataString(orderType)}",
+                $"transId={Uri.EscapeDataString(transId)}",
+                $"resultCode={Uri.EscapeDataString(resultCode)}",
+                $"message={Uri.EscapeDataString(message)}",
+                $"payType={Uri.EscapeDataString(payType)}",
+                $"responseTime={Uri.EscapeDataString(responseTime)}",
+                $"extraData={Uri.EscapeDataString(extraData)}",
+                $"signature={Uri.EscapeDataString(signature)}"
+            });
+
+            return $"{redirectUrl}?{qs}";
+        }
+
         public PaymentCallbackResult ProcessCallback(IQueryCollection query)
         {
-            var accessKey = _settings.GetEffectiveAccessKey();
-            var secretKey = _settings.GetEffectiveSecretKey();
+            var accessKey = GetEffectiveAccessKeyForVerify();
+            var secretKey = GetEffectiveSecretKeyForVerify();
 
             var partnerCode = query["partnerCode"].ToString();
-            var orderId = query["orderId"].ToString();
+            var rawOrderId = query["orderId"].ToString();
             var requestId = query["requestId"].ToString();
             var amountStr = query["amount"].ToString();
             var orderInfo = query["orderInfo"].ToString();
@@ -117,10 +162,12 @@ namespace QuanLyQuanAoWeb.Services.Payment
             var extraData = query["extraData"].ToString();
             var signature = query["signature"].ToString();
 
+            var orderCode = ExtractOrderCode(rawOrderId);
+
             var result = new PaymentCallbackResult
             {
                 PaymentMethod = "MOMO",
-                OrderCode = orderId,
+                OrderCode = orderCode,
                 TransactionId = transId,
                 ResponseCode = resultCodeStr,
                 Message = message
@@ -131,20 +178,20 @@ namespace QuanLyQuanAoWeb.Services.Payment
                 result.Amount = rawAmount;
             }
 
-            // Chuỗi raw hash theo chuẩn MoMo v2 Callback / IPN
-            var rawHash = $"accessKey={accessKey}&amount={amountStr}&extraData={extraData}&message={message}&orderId={orderId}&orderInfo={orderInfo}&orderType={orderType}&partnerCode={partnerCode}&payType={payType}&requestId={requestId}&responseTime={responseTime}&resultCode={resultCodeStr}&transId={transId}";
-
+            var rawHash = $"accessKey={accessKey}&amount={amountStr}&extraData={extraData}&message={message}&orderId={rawOrderId}&orderInfo={orderInfo}&orderType={orderType}&partnerCode={partnerCode}&payType={payType}&requestId={requestId}&responseTime={responseTime}&resultCode={resultCodeStr}&transId={transId}";
             var calculatedSignature = HmacSha256(secretKey, rawHash);
-            bool isValidSignature = calculatedSignature.Equals(signature, StringComparison.OrdinalIgnoreCase);
+            bool isValidSignature = !string.IsNullOrWhiteSpace(signature) && FixedTimeEqualsHex(calculatedSignature, signature);
 
             if (!isValidSignature)
             {
-                _logger.LogWarning("Chữ ký MoMo Callback không hợp lệ! OrderId: {OrderId}, Recv: {Recv}, Calc: {Calc}",
-                    orderId, signature, calculatedSignature);
+                _logger.LogWarning("Chữ ký MoMo Callback không hợp lệ! OrderCode: {OrderCode}", orderCode);
+                result.IsValidSignature = false;
                 result.IsSuccess = false;
                 result.Message = "Chữ ký bảo mật MoMo không hợp lệ (Dữ liệu có thể bị can thiệp)!";
                 return result;
             }
+
+            result.IsValidSignature = true;
 
             if (int.TryParse(resultCodeStr, out var code) && code == 0)
             {
@@ -162,32 +209,36 @@ namespace QuanLyQuanAoWeb.Services.Payment
 
         public PaymentCallbackResult ProcessIpn(MoMoIpnRequest request)
         {
-            var accessKey = _settings.GetEffectiveAccessKey();
-            var secretKey = _settings.GetEffectiveSecretKey();
+            var accessKey = GetEffectiveAccessKeyForVerify();
+            var secretKey = GetEffectiveSecretKeyForVerify();
+            var rawOrderId = request.OrderId ?? string.Empty;
+            var orderCode = ExtractOrderCode(rawOrderId);
 
             var result = new PaymentCallbackResult
             {
                 PaymentMethod = "MOMO",
-                OrderCode = request.OrderId ?? string.Empty,
+                OrderCode = orderCode,
                 TransactionId = request.TransId.ToString(),
                 Amount = request.Amount,
                 ResponseCode = request.ResultCode.ToString(),
                 Message = request.Message ?? string.Empty
             };
 
-            var rawHash = $"accessKey={accessKey}&amount={request.Amount}&extraData={request.ExtraData ?? string.Empty}&message={request.Message ?? string.Empty}&orderId={request.OrderId ?? string.Empty}&orderInfo={request.OrderInfo ?? string.Empty}&orderType={request.OrderType ?? string.Empty}&partnerCode={request.PartnerCode ?? string.Empty}&payType={request.PayType ?? string.Empty}&requestId={request.RequestId ?? string.Empty}&responseTime={request.ResponseTime}&resultCode={request.ResultCode}&transId={request.TransId}";
+            var rawHash = $"accessKey={accessKey}&amount={request.Amount}&extraData={request.ExtraData ?? string.Empty}&message={request.Message ?? string.Empty}&orderId={rawOrderId}&orderInfo={request.OrderInfo ?? string.Empty}&orderType={request.OrderType ?? string.Empty}&partnerCode={request.PartnerCode ?? string.Empty}&payType={request.PayType ?? string.Empty}&requestId={request.RequestId ?? string.Empty}&responseTime={request.ResponseTime}&resultCode={request.ResultCode}&transId={request.TransId}";
 
             var calculatedSignature = HmacSha256(secretKey, rawHash);
-            bool isValidSignature = calculatedSignature.Equals(request.Signature, StringComparison.OrdinalIgnoreCase);
+            bool isValidSignature = !string.IsNullOrWhiteSpace(request.Signature) && FixedTimeEqualsHex(calculatedSignature, request.Signature);
 
             if (!isValidSignature)
             {
-                _logger.LogWarning("Chữ ký MoMo IPN không hợp lệ! OrderId: {OrderId}, Recv: {Recv}, Calc: {Calc}",
-                    request.OrderId, request.Signature, calculatedSignature);
+                _logger.LogWarning("Chữ ký MoMo IPN không hợp lệ! OrderCode: {OrderCode}", orderCode);
+                result.IsValidSignature = false;
                 result.IsSuccess = false;
                 result.Message = "Chữ ký bảo mật MoMo IPN không hợp lệ!";
                 return result;
             }
+
+            result.IsValidSignature = true;
 
             if (request.ResultCode == 0)
             {
@@ -201,6 +252,44 @@ namespace QuanLyQuanAoWeb.Services.Payment
             }
 
             return result;
+        }
+
+        private string GetEffectiveSecretKeyForVerify()
+        {
+            var s = _settings.GetEffectiveSecretKey();
+            return string.IsNullOrWhiteSpace(s) ? DemoFallbackSecret : s;
+        }
+
+        private string GetEffectiveAccessKeyForVerify()
+        {
+            var a = _settings.GetEffectiveAccessKey();
+            return string.IsNullOrWhiteSpace(a) ? "DEMO_ACCESS_KEY" : a;
+        }
+
+        private string GetEffectivePartnerCodeForVerify()
+        {
+            var p = _settings.GetEffectivePartnerCode();
+            return string.IsNullOrWhiteSpace(p) ? "DEMO_MOMO" : p;
+        }
+
+        private static string BuildGatewayOrderId(string orderCode, long paymentId)
+        {
+            return paymentId > 0 ? $"{orderCode}_{paymentId}" : orderCode;
+        }
+
+        private static string ExtractOrderCode(string rawOrderId)
+        {
+            if (string.IsNullOrWhiteSpace(rawOrderId)) return string.Empty;
+            int idx = rawOrderId.IndexOf('_');
+            return idx > 0 ? rawOrderId[..idx] : rawOrderId;
+        }
+
+        private static bool FixedTimeEqualsHex(string expectedHex, string actualHex)
+        {
+            var expectedBytes = Encoding.ASCII.GetBytes(expectedHex.ToLowerInvariant());
+            var actualBytes = Encoding.ASCII.GetBytes(actualHex.Trim().ToLowerInvariant());
+            return expectedBytes.Length == actualBytes.Length
+                   && CryptographicOperations.FixedTimeEquals(expectedBytes, actualBytes);
         }
 
         private static string HmacSha256(string key, string inputData)
